@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 import logging
 from typing import Any
 
@@ -13,6 +14,17 @@ _provider_initialized = False
 _fastapi_instrumented = False
 _sqlalchemy_instrumented = False
 _celery_instrumented = False
+
+
+def traced_span(name: str, *, enabled: bool):
+    if not enabled:
+        return nullcontext()
+
+    try:
+        from opentelemetry import trace
+    except ImportError:  # pragma: no cover - tracing dependencies are optional at runtime
+        return nullcontext()
+    return trace.get_tracer("app.rag").start_as_current_span(name)
 
 
 def initialize_tracing(

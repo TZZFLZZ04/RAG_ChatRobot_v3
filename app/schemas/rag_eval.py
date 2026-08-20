@@ -93,6 +93,12 @@ class RagSourceMetricBundle(BaseModel):
 
 class RagLatencyMetricBundle(BaseModel):
     retrieval_ms: float
+    query_embedding_ms: float | None = None
+    dense_search_ms: float | None = None
+    keyword_search_ms: float | None = None
+    fusion_ms: float | None = None
+    rerank_ms: float | None = None
+    context_build_ms: float | None = None
     answer_generation_ms: float | None = None
     llm_judge_ms: float | None = None
     total_ms: float
@@ -182,6 +188,30 @@ class RagLatencyMetricSummary(BaseModel):
     p50_retrieval_ms: float
     p95_retrieval_ms: float
     max_retrieval_ms: float
+    avg_query_embedding_ms: float | None = None
+    p50_query_embedding_ms: float | None = None
+    p95_query_embedding_ms: float | None = None
+    max_query_embedding_ms: float | None = None
+    avg_dense_search_ms: float | None = None
+    p50_dense_search_ms: float | None = None
+    p95_dense_search_ms: float | None = None
+    max_dense_search_ms: float | None = None
+    avg_keyword_search_ms: float | None = None
+    p50_keyword_search_ms: float | None = None
+    p95_keyword_search_ms: float | None = None
+    max_keyword_search_ms: float | None = None
+    avg_fusion_ms: float | None = None
+    p50_fusion_ms: float | None = None
+    p95_fusion_ms: float | None = None
+    max_fusion_ms: float | None = None
+    avg_rerank_ms: float | None = None
+    p50_rerank_ms: float | None = None
+    p95_rerank_ms: float | None = None
+    max_rerank_ms: float | None = None
+    avg_context_build_ms: float | None = None
+    p50_context_build_ms: float | None = None
+    p95_context_build_ms: float | None = None
+    max_context_build_ms: float | None = None
     avg_answer_generation_ms: float | None = None
     p50_answer_generation_ms: float | None = None
     p95_answer_generation_ms: float | None = None

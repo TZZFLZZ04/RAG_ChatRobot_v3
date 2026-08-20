@@ -58,6 +58,23 @@ class VectorStoreService:
             score_threshold=score_threshold,
         )
 
+    def embed_query(self, query: str) -> list[float]:
+        return self.embedding_service.get_embeddings().embed_query(query)
+
+    def similarity_search_by_vector(
+        self,
+        collection_id: str,
+        query_vector: list[float],
+        top_k: int,
+        score_threshold: float = 0.0,
+    ) -> list[RetrievedChunk]:
+        return self._get_backend().similarity_search_by_vector(
+            collection_id=collection_id,
+            query_vector=query_vector,
+            top_k=top_k,
+            score_threshold=score_threshold,
+        )
+
     def delete_by_document_id(self, collection_id: str, document_id: str) -> int:
         return self._get_backend().delete_by_document_id(
             collection_id=collection_id,

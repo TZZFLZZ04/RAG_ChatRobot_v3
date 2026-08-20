@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from time import perf_counter
+
 from app.core.config import Settings
+from app.core.tracing import traced_span
 from app.rag.retrieval import reciprocal_rank_fuse, rerank_chunk_score
 from app.schemas.chat import RetrievedChunk
 from app.services.vector_store_service import VectorStoreService
@@ -30,14 +33,14 @@ class RetrievalService:
     def _dense_search(
         self,
         *,
-        query: str,
+        query_vector: list[float],
         collection_id: str,
         top_k: int,
         score_threshold: float,
     ) -> list[RetrievedChunk]:
-        return self.vector_store_service.similarity_search(
+        return self.vector_store_service.similarity_search_by_vector(
             collection_id=collection_id,
-            query=query,
+            query_vector=query_vector,
             top_k=self._dense_candidate_limit(top_k),
             score_threshold=score_threshold,
         )
@@ -64,8 +67,9 @@ class RetrievalService:
         top_k: int,
         score_threshold: float,
     ) -> list[RetrievedChunk]:
+        query_vector = self.vector_store_service.embed_query(query)
         dense_results = self._dense_search(
-            query=query,
+            query_vector=query_vector,
             collection_id=collection_id,
             top_k=top_k,
             score_threshold=score_threshold,
@@ -114,6 +118,26 @@ class RetrievalService:
         use_hybrid_search: bool | None = None,
         use_rerank: bool | None = None,
     ) -> list[RetrievedChunk]:
+        chunks, _ = self.retrieve_with_timings(
+            query=query,
+            collection_id=collection_id,
+            top_k=top_k,
+            score_threshold=score_threshold,
+            use_hybrid_search=use_hybrid_search,
+            use_rerank=use_rerank,
+        )
+        return chunks
+
+    def retrieve_with_timings(
+        self,
+        *,
+        query: str,
+        collection_id: str,
+        top_k: int | None = None,
+        score_threshold: float | None = None,
+        use_hybrid_search: bool | None = None,
+        use_rerank: bool | None = None,
+    ) -> tuple[list[RetrievedChunk], dict[str, float]]:
         effective_top_k = top_k or self.settings.rag_top_k
         effective_score_threshold = (
             self.settings.rag_score_threshold
@@ -121,26 +145,71 @@ class RetrievalService:
             else score_threshold
         )
 
-        if self._use_hybrid_search(use_hybrid_search):
-            candidates = self._hybrid_search(
-                query=query,
-                collection_id=collection_id,
-                top_k=effective_top_k,
-                score_threshold=effective_score_threshold,
-            )
-        else:
-            candidates = self._dense_search(
-                query=query,
-                collection_id=collection_id,
-                top_k=effective_top_k,
-                score_threshold=effective_score_threshold,
-            )
+        timings = {
+            "query_embedding_ms": 0.0,
+            "dense_search_ms": 0.0,
+            "keyword_search_ms": 0.0,
+            "fusion_ms": 0.0,
+            "rerank_ms": 0.0,
+        }
+        tracing_enabled = bool(
+            getattr(self.settings, "observability_tracing_enabled", False)
+        )
 
-        if self._use_rerank(use_rerank):
-            return self._rerank(
-                query=query,
-                chunks=candidates,
-                top_k=effective_top_k,
-            )
+        with traced_span("retrieval", enabled=tracing_enabled):
+            started_at = perf_counter()
+            with traced_span("query_embedding", enabled=tracing_enabled):
+                query_vector = self.vector_store_service.embed_query(query)
+            timings["query_embedding_ms"] = (perf_counter() - started_at) * 1000
 
-        return candidates[:effective_top_k]
+            started_at = perf_counter()
+            with traced_span("dense_search", enabled=tracing_enabled):
+                dense_results = self._dense_search(
+                    query_vector=query_vector,
+                    collection_id=collection_id,
+                    top_k=effective_top_k,
+                    score_threshold=effective_score_threshold,
+                )
+            timings["dense_search_ms"] = (perf_counter() - started_at) * 1000
+
+            if self._use_hybrid_search(use_hybrid_search):
+                started_at = perf_counter()
+                with traced_span("keyword_search", enabled=tracing_enabled):
+                    keyword_results = self._keyword_search(
+                        query=query,
+                        collection_id=collection_id,
+                        top_k=effective_top_k,
+                    )
+                timings["keyword_search_ms"] = (perf_counter() - started_at) * 1000
+
+                started_at = perf_counter()
+                with traced_span("rrf_fusion", enabled=tracing_enabled):
+                    if not keyword_results:
+                        candidates = dense_results[:effective_top_k]
+                    elif not dense_results:
+                        candidates = keyword_results[:effective_top_k]
+                    else:
+                        candidates = reciprocal_rank_fuse(
+                            [
+                                ("dense", dense_results),
+                                ("keyword", keyword_results),
+                            ],
+                            rrf_k=self.settings.rag_hybrid_rrf_k,
+                        )[: self._dense_candidate_limit(effective_top_k)]
+                timings["fusion_ms"] = (perf_counter() - started_at) * 1000
+            else:
+                candidates = dense_results
+
+            if self._use_rerank(use_rerank):
+                started_at = perf_counter()
+                with traced_span("rerank", enabled=tracing_enabled):
+                    results = self._rerank(
+                        query=query,
+                        chunks=candidates,
+                        top_k=effective_top_k,
+                    )
+                timings["rerank_ms"] = (perf_counter() - started_at) * 1000
+            else:
+                results = candidates[:effective_top_k]
+
+        return results, timings

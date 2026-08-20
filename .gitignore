@@ -17,6 +17,7 @@ __pycache__/
 data/raw/*
 data/processed/*
 data/faiss_indexes/*
+data/evals/reports/*.json
 !data/
 !data/raw/
 !data/processed/

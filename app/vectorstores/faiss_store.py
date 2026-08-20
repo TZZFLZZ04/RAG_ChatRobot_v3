@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from threading import RLock
 
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
@@ -14,6 +15,8 @@ class FAISSVectorStoreBackend:
     def __init__(self, index_root: Path, embeddings):
         self.index_root = index_root
         self.embeddings = embeddings
+        self._cache: dict[str, tuple[tuple[int, int], FAISS]] = {}
+        self._cache_lock = RLock()
 
     def _collection_path(self, collection_id: str) -> Path:
         path = self.index_root / collection_id
@@ -23,14 +26,28 @@ class FAISSVectorStoreBackend:
     def _load_store(self, collection_id: str) -> FAISS | None:
         collection_path = self._collection_path(collection_id)
         index_file = collection_path / "index.faiss"
+        pickle_file = collection_path / "index.pkl"
         if not index_file.exists():
+            self._invalidate_cache(collection_id)
             return None
 
-        return FAISS.load_local(
-            str(collection_path),
-            self.embeddings,
-            allow_dangerous_deserialization=True,
-        )
+        signature = (index_file.stat().st_mtime_ns, pickle_file.stat().st_mtime_ns)
+        with self._cache_lock:
+            cached = self._cache.get(collection_id)
+            if cached is not None and cached[0] == signature:
+                return cached[1]
+
+            store = FAISS.load_local(
+                str(collection_path),
+                self.embeddings,
+                allow_dangerous_deserialization=True,
+            )
+            self._cache[collection_id] = (signature, store)
+            return store
+
+    def _invalidate_cache(self, collection_id: str) -> None:
+        with self._cache_lock:
+            self._cache.pop(collection_id, None)
 
     def add_documents(self, collection_id: str, chunks: list[DocumentChunk]) -> int:
         if not chunks:
@@ -60,6 +77,7 @@ class FAISSVectorStoreBackend:
             store.add_documents(documents, ids=ids)
 
         store.save_local(str(self._collection_path(collection_id)))
+        self._invalidate_cache(collection_id)
         return len(chunks)
 
     def similarity_search(
@@ -69,11 +87,26 @@ class FAISSVectorStoreBackend:
         top_k: int,
         score_threshold: float = 0.0,
     ) -> list[RetrievedChunk]:
+        query_vector = self.embeddings.embed_query(query)
+        return self.similarity_search_by_vector(
+            collection_id=collection_id,
+            query_vector=query_vector,
+            top_k=top_k,
+            score_threshold=score_threshold,
+        )
+
+    def similarity_search_by_vector(
+        self,
+        collection_id: str,
+        query_vector: list[float],
+        top_k: int,
+        score_threshold: float = 0.0,
+    ) -> list[RetrievedChunk]:
         store = self._load_store(collection_id)
         if store is None:
             return []
 
-        results = store.similarity_search_with_score(query, k=top_k)
+        results = store.similarity_search_with_score_by_vector(query_vector, k=top_k)
         chunks: list[RetrievedChunk] = []
         for document, distance in results:
             similarity = 1.0 / (1.0 + float(distance))
@@ -111,6 +144,7 @@ class FAISSVectorStoreBackend:
 
         store.delete(ids=ids)
         store.save_local(str(self._collection_path(collection_id)))
+        self._invalidate_cache(collection_id)
         return len(ids)
 
     def keyword_search(

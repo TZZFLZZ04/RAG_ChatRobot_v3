@@ -14,6 +14,7 @@ from langchain_openai import ChatOpenAI
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
+from app.core.tracing import traced_span
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
 from app.schemas.chat import RetrievedChunk
@@ -133,6 +134,33 @@ class RagEvaluationService:
         answer_mode: AnswerMode = "auto",
         llm_judge_mode: JudgeMode = "off",
     ) -> RagEvaluationCaseResult:
+        tracing_enabled = bool(
+            getattr(self.settings, "observability_tracing_enabled", False)
+        )
+        with traced_span("rag_request", enabled=tracing_enabled):
+            return self._evaluate_retrieval_case(
+                case,
+                dataset=dataset,
+                collection_id_override=collection_id_override,
+                top_k_override=top_k_override,
+                use_hybrid_search_override=use_hybrid_search_override,
+                use_rerank_override=use_rerank_override,
+                answer_mode=answer_mode,
+                llm_judge_mode=llm_judge_mode,
+            )
+
+    def _evaluate_retrieval_case(
+        self,
+        case: RagEvaluationCase,
+        *,
+        dataset: RagEvaluationDataset,
+        collection_id_override: str | None = None,
+        top_k_override: int | None = None,
+        use_hybrid_search_override: bool | None = None,
+        use_rerank_override: bool | None = None,
+        answer_mode: AnswerMode = "auto",
+        llm_judge_mode: JudgeMode = "off",
+    ) -> RagEvaluationCaseResult:
         collection_id = collection_id_override or case.collection_id or dataset.default_collection_id
         if not collection_id:
             raise ValueError(
@@ -152,7 +180,7 @@ class RagEvaluationService:
         )
 
         retrieval_started_at = perf_counter()
-        retrieved_chunks = self.retrieval_service.retrieve(
+        retrieved_chunks, retrieval_timings = self.retrieval_service.retrieve_with_timings(
             query=case.query,
             collection_id=collection_id,
             top_k=top_k,
@@ -192,7 +220,13 @@ class RagEvaluationService:
         ) if case.expected_sources else None
 
         notes = self._build_case_notes(retrieved_chunks=retrieved_chunks)
-        answer_source, answer, answer_token_usage, answer_generation_ms = self._resolve_answer(
+        (
+            answer_source,
+            answer,
+            answer_token_usage,
+            context_build_ms,
+            answer_generation_ms,
+        ) = self._resolve_answer(
             case=case,
             query=case.query,
             retrieved_chunks=retrieved_chunks,
@@ -218,7 +252,12 @@ class RagEvaluationService:
             notes=notes,
         )
         token_usage = answer_token_usage
-        total_ms = retrieval_ms + (answer_generation_ms or 0.0) + (llm_judge_ms or 0.0)
+        total_ms = (
+            retrieval_ms
+            + (context_build_ms or 0.0)
+            + (answer_generation_ms or 0.0)
+            + (llm_judge_ms or 0.0)
+        )
 
         return RagEvaluationCaseResult(
             case_id=case.case_id,
@@ -254,6 +293,14 @@ class RagEvaluationService:
             llm_judge_metrics=llm_judge_metrics,
             latency_metrics=RagLatencyMetricBundle(
                 retrieval_ms=round(retrieval_ms, 3),
+                query_embedding_ms=round(retrieval_timings["query_embedding_ms"], 3),
+                dense_search_ms=round(retrieval_timings["dense_search_ms"], 3),
+                keyword_search_ms=round(retrieval_timings["keyword_search_ms"], 3),
+                fusion_ms=round(retrieval_timings["fusion_ms"], 3),
+                rerank_ms=round(retrieval_timings["rerank_ms"], 3),
+                context_build_ms=round(context_build_ms, 3)
+                if context_build_ms is not None
+                else None,
                 answer_generation_ms=round(answer_generation_ms, 3)
                 if answer_generation_ms is not None
                 else None,
@@ -417,6 +464,28 @@ class RagEvaluationService:
             if item.llm_judge_ms is not None
         ]
         total_values = [item.total_ms for item in metric_bundles]
+        phase_summary: dict[str, float | None] = {}
+        for phase_name in (
+            "query_embedding",
+            "dense_search",
+            "keyword_search",
+            "fusion",
+            "rerank",
+            "context_build",
+        ):
+            values = [
+                value
+                for item in metric_bundles
+                if (value := getattr(item, f"{phase_name}_ms")) is not None
+            ]
+            phase_summary[f"avg_{phase_name}_ms"] = self._average(values) if values else None
+            phase_summary[f"p50_{phase_name}_ms"] = (
+                self._percentile(values, 50) if values else None
+            )
+            phase_summary[f"p95_{phase_name}_ms"] = (
+                self._percentile(values, 95) if values else None
+            )
+            phase_summary[f"max_{phase_name}_ms"] = round(max(values), 3) if values else None
 
         return RagLatencyMetricSummary(
             case_count=len(metric_bundles),
@@ -424,6 +493,7 @@ class RagEvaluationService:
             p50_retrieval_ms=self._percentile(retrieval_values, 50),
             p95_retrieval_ms=self._percentile(retrieval_values, 95),
             max_retrieval_ms=round(max(retrieval_values), 3),
+            **phase_summary,
             avg_answer_generation_ms=self._average(answer_values) if answer_values else None,
             p50_answer_generation_ms=self._percentile(answer_values, 50) if answer_values else None,
             p95_answer_generation_ms=self._percentile(answer_values, 95) if answer_values else None,
@@ -559,34 +629,56 @@ class RagEvaluationService:
         retrieved_chunks: list[RetrievedChunk],
         answer_mode: AnswerMode,
         notes: list[str],
-    ) -> tuple[str | None, str | None, RagTokenUsageBundle | None, float | None]:
+    ) -> tuple[
+        str | None,
+        str | None,
+        RagTokenUsageBundle | None,
+        float | None,
+        float | None,
+    ]:
         if answer_mode == "off":
-            return None, None, None, None
+            return None, None, None, None, None
 
         if answer_mode in {"auto", "dataset"} and case.candidate_answer:
-            return "dataset", case.candidate_answer, None, None
+            return "dataset", case.candidate_answer, None, None, None
 
         if answer_mode == "dataset":
             notes.append("answer_mode=dataset but candidate_answer is missing, so answer scoring was skipped.")
-            return None, None, None, None
+            return None, None, None, None, None
 
         if answer_mode in {"auto", "generate"}:
             try:
-                started_at = perf_counter()
-                answer, token_usage = self._run_with_rate_limit_retry(
-                    operation=lambda: self._generate_answer(
-                        query=query,
-                        retrieved_chunks=retrieved_chunks,
-                    ),
-                    operation_name="Automatic answer generation",
-                    notes=notes,
+                tracing_enabled = bool(
+                    getattr(self.settings, "observability_tracing_enabled", False)
                 )
-                return "generated", answer, token_usage, (perf_counter() - started_at) * 1000
+                context_started_at = perf_counter()
+                with traced_span("context_build", enabled=tracing_enabled):
+                    context = self._build_context(retrieved_chunks)
+                context_build_ms = (perf_counter() - context_started_at) * 1000
+
+                started_at = perf_counter()
+                with traced_span("answer_generation", enabled=tracing_enabled):
+                    answer, token_usage = self._run_with_rate_limit_retry(
+                        operation=lambda: self._generate_answer(
+                            query=query,
+                            retrieved_chunks=retrieved_chunks,
+                            context=context,
+                        ),
+                        operation_name="Automatic answer generation",
+                        notes=notes,
+                    )
+                return (
+                    "generated",
+                    answer,
+                    token_usage,
+                    context_build_ms,
+                    (perf_counter() - started_at) * 1000,
+                )
             except Exception as exc:
                 notes.append(f"Automatic answer generation failed: {exc}")
-                return None, None, None, None
+                return None, None, None, None, None
 
-        return None, None, None, None
+        return None, None, None, None, None
 
     def _resolve_llm_judge_metrics(
         self,
@@ -609,17 +701,21 @@ class RagEvaluationService:
 
         try:
             started_at = perf_counter()
-            result = self._run_with_rate_limit_retry(
-                operation=lambda: self._run_llm_judge(
-                    query=case.query,
-                    answer=answer,
-                    retrieved_chunks=retrieved_chunks,
-                    expected_answer_contains=case.expected_answer_contains,
-                    reference_answer=case.reference_answer,
-                ),
-                operation_name="LLM judge evaluation",
-                notes=notes,
+            tracing_enabled = bool(
+                getattr(self.settings, "observability_tracing_enabled", False)
             )
+            with traced_span("offline_judge", enabled=tracing_enabled):
+                result = self._run_with_rate_limit_retry(
+                    operation=lambda: self._run_llm_judge(
+                        query=case.query,
+                        answer=answer,
+                        retrieved_chunks=retrieved_chunks,
+                        expected_answer_contains=case.expected_answer_contains,
+                        reference_answer=case.reference_answer,
+                    ),
+                    operation_name="LLM judge evaluation",
+                    notes=notes,
+                )
             return result, (perf_counter() - started_at) * 1000
         except Exception as exc:
             notes.append(f"LLM judge evaluation failed: {exc}")
@@ -663,12 +759,17 @@ class RagEvaluationService:
             "rate limit" in message or "too many requests" in message
         )
 
-    def _generate_answer(self, *, query: str, retrieved_chunks: list[RetrievedChunk]) -> tuple[str, RagTokenUsageBundle | None]:
+    def _generate_answer(
+        self,
+        *,
+        query: str,
+        retrieved_chunks: list[RetrievedChunk],
+        context: str,
+    ) -> tuple[str, RagTokenUsageBundle | None]:
         if self.answer_generator is not None:
             return self.answer_generator(query, retrieved_chunks), None
 
         llm = self._get_answer_llm()
-        context = self._build_context(retrieved_chunks)
         response = llm.invoke(
             [
                 SystemMessage(content=build_system_prompt(context)),
