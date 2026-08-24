@@ -136,9 +136,12 @@ class RagEvidenceMetricBundle(BaseModel):
     evidence_precision_at_k: float
     evidence_mrr_at_k: float
     evidence_ndcg_at_k: float
-    retrieval_sufficiency: float
+    # None when the case has no grade-2 span: sufficiency then has no denominator and
+    # must read "unmeasurable" rather than a misleading 0.0 or 1.0.
+    retrieval_sufficiency: float | None = None
     matched_evidence_count: int
     sufficient_evidence_count: int
+    necessary_evidence_count: int
     total_evidence_count: int
     matches: list[RagEvidenceMatchRecord] = Field(default_factory=list)
 
@@ -149,7 +152,10 @@ class RagEvidenceMetricSummary(BaseModel):
     evidence_precision_at_k: float
     evidence_mrr_at_k: float
     evidence_ndcg_at_k: float
-    retrieval_sufficiency: float
+    retrieval_sufficiency: float | None = None
+    # How many cases contributed to the sufficiency average; cases without grade-2
+    # evidence are excluded rather than counted as failures.
+    sufficiency_case_count: int = 0
 
 
 class RagAnswerMetricBundle(BaseModel):

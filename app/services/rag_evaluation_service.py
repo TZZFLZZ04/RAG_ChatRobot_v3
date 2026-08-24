@@ -436,6 +436,11 @@ class RagEvaluationService:
         metric_bundles: list[RagEvidenceMetricBundle],
     ) -> RagEvidenceMetricSummary:
         case_count = len(metric_bundles)
+        sufficiency_values = [
+            item.retrieval_sufficiency
+            for item in metric_bundles
+            if item.retrieval_sufficiency is not None
+        ]
         return RagEvidenceMetricSummary(
             case_count=case_count,
             evidence_recall_at_k=round(
@@ -450,9 +455,15 @@ class RagEvaluationService:
             evidence_ndcg_at_k=round(
                 sum(item.evidence_ndcg_at_k for item in metric_bundles) / case_count, 6
             ),
+            # Cases with no grade-2 evidence have no sufficiency value; averaging them in
+            # as zeros would understate the metric, so they are excluded and the
+            # contributing case count is reported alongside it.
             retrieval_sufficiency=round(
-                sum(item.retrieval_sufficiency for item in metric_bundles) / case_count, 6
-            ),
+                sum(sufficiency_values) / len(sufficiency_values), 6
+            )
+            if sufficiency_values
+            else None,
+            sufficiency_case_count=len(sufficiency_values),
         )
 
     def _aggregate_answer_metric_summary(
@@ -611,13 +622,22 @@ class RagEvaluationService:
         total_evidence = len(matches)
         matched_count = sum(1 for match in matches if match.matched)
         sufficient_count = sum(1 for match in matches if match.effective_grade >= 2)
+        # Only grade-2 spans are *necessary* to answer; grade-1 spans are partially
+        # relevant supporting material. Counting them in the sufficiency denominator
+        # would make sufficiency unreachable for any case that labels partial evidence,
+        # because a grade-1 label is capped at effective grade 1 by construction.
+        necessary_count = sum(
+            1 for label in case.relevant_evidence if label.relevance_grade >= 2
+        )
 
         evidence_recall = matched_count / total_evidence if total_evidence else 0.0
-        # Sufficiency is all-or-nothing per case: a partially covered evidence set cannot
+        # Sufficiency is all-or-nothing per case: a partially covered necessary set cannot
         # answer the question completely, so it must not earn partial credit here.
-        retrieval_sufficiency = (
-            1.0 if total_evidence and sufficient_count == total_evidence else 0.0
-        )
+        retrieval_sufficiency: float | None
+        if necessary_count == 0:
+            retrieval_sufficiency = None
+        else:
+            retrieval_sufficiency = 1.0 if sufficient_count >= necessary_count else 0.0
 
         # Precision is measured over retrieved chunks: how many of the returned chunks
         # actually contributed to some labelled span.
@@ -644,6 +664,7 @@ class RagEvaluationService:
             retrieval_sufficiency=retrieval_sufficiency,
             matched_evidence_count=matched_count,
             sufficient_evidence_count=sufficient_count,
+            necessary_evidence_count=necessary_count,
             total_evidence_count=total_evidence,
             matches=[RagEvidenceMatchRecord.model_validate(match.to_dict()) for match in matches],
         )
