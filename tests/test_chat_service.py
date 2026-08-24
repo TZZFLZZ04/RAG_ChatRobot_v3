@@ -229,3 +229,76 @@ def test_chat_service_rewrites_follow_up_query_for_retrieval() -> None:
         }
     ]
     assert service._llm.invocations[-1][-1].content == "请假制度呢？"
+
+
+FOLLOW_UP_HISTORY = [
+    {"role": "user", "content": "请总结 2026 年员工手册"},
+    {"role": "assistant", "content": "已经总结了员工手册。"},
+]
+
+
+def test_self_contained_follow_up_skips_the_rewrite_round_trip() -> None:
+    """A question that stands on its own must not pay for an extra LLM call."""
+    service, _collection_service, _conversation_repository, retrieval_service = build_service(
+        history=FOLLOW_UP_HISTORY
+    )
+
+    query = "员工年假的审批流程需要经过哪些环节？"
+    service.chat(
+        ChatRequest(query=query, collection_id="collection-1", use_query_rewrite=True),
+        owner_id="user-1",
+    )
+
+    assert retrieval_service.calls[0]["query"] == query
+    # Only the answer call was made; no rewrite prompt was sent.
+    assert len(service._llm.invocations) == 1
+    assert all(
+        "Standalone retrieval query:" not in str(messages[-1].content)
+        for messages in service._llm.invocations
+    )
+
+
+def test_context_dependent_follow_up_still_pays_for_the_rewrite() -> None:
+    service, _collection_service, _conversation_repository, retrieval_service = build_service(
+        history=FOLLOW_UP_HISTORY
+    )
+
+    service.chat(
+        ChatRequest(query="它的审批流程呢？", collection_id="collection-1", use_query_rewrite=True),
+        owner_id="user-1",
+    )
+
+    assert retrieval_service.calls[0]["query"] == "2026年员工请假制度"
+    assert len(service._llm.invocations) == 2
+
+
+def test_dependency_gate_can_be_disabled_to_restore_always_rewriting() -> None:
+    service, _collection_service, _conversation_repository, retrieval_service = build_service(
+        history=FOLLOW_UP_HISTORY
+    )
+    service.settings.rag_query_rewrite_only_when_dependent = False
+
+    service.chat(
+        ChatRequest(
+            query="员工年假的审批流程需要经过哪些环节？",
+            collection_id="collection-1",
+            use_query_rewrite=True,
+        ),
+        owner_id="user-1",
+    )
+
+    assert retrieval_service.calls[0]["query"] == "2026年员工请假制度"
+    assert len(service._llm.invocations) == 2
+
+
+def test_first_turn_never_triggers_a_rewrite_call() -> None:
+    service, _collection_service, _conversation_repository, retrieval_service = build_service()
+
+    query = "员工年假制度是什么？"
+    service.chat(
+        ChatRequest(query=query, collection_id="collection-1", use_query_rewrite=True),
+        owner_id="user-1",
+    )
+
+    assert retrieval_service.calls[0]["query"] == query
+    assert len(service._llm.invocations) == 1

@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     rag_query_rewrite_enabled: bool = True
     rag_query_rewrite_history_messages: int = 6
     rag_query_rewrite_max_chars: int = 300
+    # Skip the rewrite round-trip for questions that already stand on their own. Set false
+    # to rewrite on every turn that has history, which is the pre-optimisation behaviour.
+    rag_query_rewrite_only_when_dependent: bool = True
+    # Questions shorter than this (punctuation excluded) are treated as leaning on the
+    # previous turn. Raising it rewrites more often, which is the safe direction.
+    rag_query_rewrite_min_self_contained_chars: int = 12
     rag_max_context_chars: int = 8000
     rag_eval_llm_judge_model: str | None = None
     rag_eval_llm_max_retries: int = Field(default=5, ge=0, le=20)

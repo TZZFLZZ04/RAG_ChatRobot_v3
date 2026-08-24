@@ -9,7 +9,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
 from app.core.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError
+from app.rag.context import build_answer_context
 from app.rag.prompts import build_system_prompt
+from app.rag.query_dependency import needs_context_resolution
 from app.repositories.conversation_repository import ConversationRepository
 from app.schemas.chat import ChatRequest, ChatResponse, SourceDocument
 from app.services.collection_service import CollectionService
@@ -107,6 +109,18 @@ class ChatService:
             return query
         if not history:
             return query
+        if getattr(
+            self.settings, "rag_query_rewrite_only_when_dependent", True
+        ) and not needs_context_resolution(
+            query,
+            history=history,
+            min_self_contained_chars=getattr(
+                self.settings, "rag_query_rewrite_min_self_contained_chars", 12
+            ),
+        ):
+            # Self-contained question: rewriting cannot improve retrieval, so the extra
+            # LLM round-trip is pure latency.
+            return query
 
         history_window = history[-self.settings.rag_query_rewrite_history_messages :]
         history_lines = [
@@ -179,16 +193,21 @@ class ChatService:
             use_rerank=payload.use_rerank,
         )
         sources = self._build_sources(retrieved_chunks)
-        context = "\n\n".join(
-            f"[{index + 1}] {chunk.source_name}\n{chunk.content}"
-            for index, chunk in enumerate(retrieved_chunks)
-        )[: self.settings.rag_max_context_chars]
-        messages = self._build_messages(history=history, context=context, query=payload.query)
+        assembled_context = build_answer_context(
+            retrieved_chunks,
+            max_chars=self.settings.rag_max_context_chars,
+        )
+        messages = self._build_messages(
+            history=history,
+            context=assembled_context.context,
+            query=payload.query,
+        )
         return {
             "conversation": conversation,
             "messages": messages,
             "retrieval_query": retrieval_query,
             "sources": sources,
+            "context_stats": assembled_context,
         }
 
     def _extract_token_usage(self, response) -> dict | None:

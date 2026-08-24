@@ -15,6 +15,7 @@ from langchain_openai import ChatOpenAI
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
 from app.core.tracing import traced_span
+from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
@@ -1054,13 +1055,16 @@ class RagEvaluationService:
         return self._judge_llm
 
     def _build_context(self, retrieved_chunks: list[RetrievedChunk]) -> str:
-        context = "\n\n".join(
-            f"[{index + 1}] {chunk.source_name}\n{chunk.content}"
-            for index, chunk in enumerate(retrieved_chunks)
+        """Assemble the answer context using the same path as production chat.
+
+        Sharing build_answer_context keeps the evaluated context identical to the served
+        one; a separate implementation here is how the eval path silently drifts from the
+        user path (proces.md D8).
+        """
+        max_chars = (
+            self.settings.rag_max_context_chars if self.settings is not None else 8000
         )
-        if self.settings is not None:
-            return context[: self.settings.rag_max_context_chars]
-        return context
+        return build_answer_context(retrieved_chunks, max_chars=max_chars).context
 
     def _normalize_content(self, content) -> str:
         if isinstance(content, str):

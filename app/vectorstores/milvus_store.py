@@ -70,7 +70,23 @@ class MilvusVectorStoreBackend:
 
     @staticmethod
     def _escape(value: str) -> str:
-        return value.replace("\\", "\\\\").replace('"', '\\"')
+        """Escape a value for interpolation into a Milvus filter expression.
+
+        Backslashes are escaped first so a trailing backslash cannot consume the closing
+        quote. Single quotes are escaped too because Milvus accepts either quote style as a
+        string delimiter. Newlines and control characters cannot appear in a legitimate
+        identifier and have no safe escaping here, so they are rejected rather than passed
+        through in a form that depends on the parser's tolerance.
+        """
+        if not isinstance(value, str):
+            raise TypeError(f"Milvus expression values must be str, got {type(value).__name__}.")
+        if any(character in value for character in "\n\r\t\x00"):
+            raise ValueError("Milvus expression values must not contain control characters.")
+        return (
+            value.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("'", "\\'")
+        )
 
     @staticmethod
     def _timestamp() -> int:
