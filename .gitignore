@@ -30,6 +30,11 @@ data/evals/baselines/.stage2-*.json
 logs/
 *.log
 
+# Machine-specific Compose overrides (e.g. host port remaps around reserved ranges).
+# The committed docker-compose.yml stays the shared source of truth.
+docker-compose.override.yml
+docker-compose.override.yaml
+
 .faiss/
 *.db
 *.sqlite

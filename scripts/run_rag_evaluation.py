@@ -123,8 +123,17 @@ def main() -> None:
     if report_output_path is not None:
         report_output_path.parent.mkdir(parents=True, exist_ok=True)
         report_output_path.write_text(report_json, encoding="utf-8")
+        # The report is already persisted; echoing it as well risks failing the whole run
+        # on a console whose encoding cannot represent the corpus (e.g. GBK on Windows).
+        print(f"Report written to {report_output_path}")
+        return
 
-    print(report_json)
+    # No output path: the report must go to stdout, but a console that cannot encode some
+    # characters should not abort a completed evaluation.
+    stream = sys.stdout
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    stream.write(report_json.encode(encoding, errors="replace").decode(encoding))
+    stream.write("\n")
 
 
 if __name__ == "__main__":
