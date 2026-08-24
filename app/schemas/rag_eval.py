@@ -148,6 +148,22 @@ class RagEvidenceMetricBundle(BaseModel):
     matches: list[RagEvidenceMatchRecord] = Field(default_factory=list)
 
 
+class RagJudgeProvenance(BaseModel):
+    """Which models produced the answers and the judgements, and under which rubric.
+
+    Without this a report cannot be checked for self-evaluation after the fact, and a
+    rubric change is indistinguishable from a quality change.
+    """
+
+    answer_model: str | None = None
+    judge_model: str | None = None
+    judge_prompt_version: str | None = None
+    # True/False when both model names are known; None for an injected evaluator, whose
+    # independence cannot be verified from here.
+    models_are_independent: bool | None = None
+    evaluated_at: str | None = None
+
+
 class RagEvidenceMetricSummary(BaseModel):
     case_count: int
     evidence_recall_at_k: float
@@ -353,6 +369,7 @@ class RagEvaluationSummary(BaseModel):
     source_metrics: RagSourceMetricSummary | None = None
     answer_metrics: RagAnswerMetricSummary | None = None
     llm_judge_metrics: RagLlmJudgeMetricSummary | None = None
+    judge_provenance: RagJudgeProvenance | None = None
     latency_metrics: RagLatencyMetricSummary | None = None
     token_usage: RagTokenUsageSummary | None = None
 

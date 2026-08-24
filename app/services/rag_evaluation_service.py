@@ -17,6 +17,7 @@ from app.core.exceptions import ServiceUnavailableError
 from app.core.tracing import traced_span
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
+from app.rag.judge_rubric import JUDGE_PROMPT_VERSION, build_judge_system_prompt
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
 from app.schemas.chat import RetrievedChunk
@@ -31,6 +32,7 @@ from app.schemas.rag_eval import (
     RagEvidenceMatchRecord,
     RagEvidenceMetricBundle,
     RagEvidenceMetricSummary,
+    RagJudgeProvenance,
     RagLatencyMetricBundle,
     RagLatencyMetricSummary,
     RagLlmJudgeMetricBundle,
@@ -115,14 +117,16 @@ class RagEvaluationService:
             if progress_callback is not None:
                 progress_callback(completed_cases, total_cases)
 
+        evaluated_at = _utc_now()
         return RagEvaluationReport(
             dataset_name=dataset.dataset_name,
             description=dataset.description,
-            evaluated_at=_utc_now(),
+            evaluated_at=evaluated_at,
             summary=self._build_summary(
                 dataset=dataset,
                 case_results=case_results,
                 summary_top_k=summary_top_k,
+                evaluated_at=evaluated_at,
             ),
             case_results=case_results,
         )
@@ -360,6 +364,7 @@ class RagEvaluationService:
         dataset: RagEvaluationDataset,
         case_results: list[RagEvaluationCaseResult],
         summary_top_k: int,
+        evaluated_at: str | None = None,
     ) -> RagEvaluationSummary:
         chunk_metric_bundles = [item.chunk_metrics for item in case_results if item.chunk_metrics is not None]
         document_metric_bundles = [
@@ -406,6 +411,11 @@ class RagEvaluationService:
             else None,
             answer_metrics=self._aggregate_answer_metric_summary(answer_metric_bundles)
             if answer_metric_bundles
+            else None,
+            judge_provenance=self._build_judge_provenance(
+                evaluated_at=evaluated_at or _utc_now()
+            )
+            if llm_judge_metric_bundles
             else None,
             llm_judge_metrics=self._aggregate_llm_judge_metric_summary(llm_judge_metric_bundles)
             if llm_judge_metric_bundles
@@ -881,7 +891,11 @@ class RagEvaluationService:
             return None, None
 
         if llm_judge_mode == "auto" and not self._can_run_llm_judge():
-            notes.append("LLM judge skipped because no judge evaluator or OpenAI API key is available.")
+            notes.append(
+                "LLM judge skipped: no independent judge is configured. Set "
+                "RAG_EVAL_LLM_JUDGE_MODEL to a model different from OPENAI_MODEL, or "
+                "inject a custom evaluator."
+            )
             return None, None
 
         try:
@@ -996,18 +1010,7 @@ class RagEvaluationService:
         llm = self._get_judge_llm()
         response = llm.invoke(
             [
-                SystemMessage(
-                    content=(
-                        "You are an expert RAG evaluator. "
-                        "Judge the answer against the query and retrieved context. "
-                        "Return JSON only with keys: overall_score, groundedness_score, relevance_score, "
-                        "completeness_score, factual_consistency_score, strengths, weaknesses, rationale. "
-                        "All score fields must be floats between 0 and 1. "
-                        "Groundedness means whether the answer is supported by the retrieved context. "
-                        "Factual consistency means whether the answer avoids contradicting the context or reference answer. "
-                        "Keep strengths and weaknesses concise with at most 3 items each."
-                    )
-                ),
+                SystemMessage(content=build_judge_system_prompt()),
                 HumanMessage(content=json.dumps(payload, ensure_ascii=False, indent=2)),
             ]
         )
@@ -1015,9 +1018,21 @@ class RagEvaluationService:
         return RagLlmJudgeMetricBundle.model_validate(parsed)
 
     def _can_run_llm_judge(self) -> bool:
+        """Whether an *independent* judge is available.
+
+        A configured API key is no longer sufficient: without a distinct judge model there
+        is nothing to run that would not be self-evaluation.
+        """
         if self.llm_judge_evaluator is not None:
             return True
-        return bool(self.settings and self.settings.openai_api_key)
+        if not (self.settings and self.settings.openai_api_key):
+            return False
+        judge_model = getattr(self.settings, "rag_eval_llm_judge_model", None)
+        if not judge_model:
+            return False
+        return self._normalize_model_name(judge_model) != self._normalize_model_name(
+            getattr(self.settings, "openai_model", None)
+        )
 
     def _get_answer_llm(self) -> ChatOpenAI:
         if self.answer_generator is not None:
@@ -1047,6 +1062,13 @@ class RagEvaluationService:
         return self._answer_llm
 
     def _get_judge_llm(self) -> ChatOpenAI:
+        """Build the judge LLM, refusing to let the answer model grade its own work.
+
+        There is deliberately no fallback to openai_model. On the frozen baseline that
+        fallback produced judge groundedness 0.976-0.987 against a deterministic 0.53,
+        with 11 of 15 cases at a flat 1.0 — a confidently wrong signal is worse than an
+        absent one, so this fails instead (proces.md D5, §7.1).
+        """
         if self.settings is None:
             raise ServiceUnavailableError(
                 code="EVAL_SETTINGS_REQUIRED",
@@ -1058,7 +1080,25 @@ class RagEvaluationService:
                     code="OPENAI_API_KEY_MISSING",
                     message="OPENAI_API_KEY is required for LLM judge evaluation.",
                 )
-            model_name = self.settings.rag_eval_llm_judge_model or self.settings.openai_model
+            model_name = self.settings.rag_eval_llm_judge_model
+            if not model_name:
+                raise ServiceUnavailableError(
+                    code="RAG_EVAL_JUDGE_MODEL_REQUIRED",
+                    message=(
+                        "RAG_EVAL_LLM_JUDGE_MODEL must be set to a model different from "
+                        "OPENAI_MODEL. Without it the answer model would grade itself."
+                    ),
+                )
+            if self._normalize_model_name(model_name) == self._normalize_model_name(
+                self.settings.openai_model
+            ):
+                raise ServiceUnavailableError(
+                    code="RAG_EVAL_JUDGE_MODEL_NOT_INDEPENDENT",
+                    message=(
+                        f"RAG_EVAL_LLM_JUDGE_MODEL '{model_name}' matches OPENAI_MODEL; "
+                        "the judge must be a different model."
+                    ),
+                )
             self._judge_llm = ChatOpenAI(
                 model=model_name,
                 api_key=self.settings.openai_api_key,
@@ -1068,6 +1108,40 @@ class RagEvaluationService:
                 max_retries=0,
             )
         return self._judge_llm
+
+    @staticmethod
+    def _normalize_model_name(value: str | None) -> str:
+        return str(value or "").strip().lower()
+
+    def _build_judge_provenance(self, *, evaluated_at: str) -> RagJudgeProvenance:
+        """Record who answered, who judged, and under which rubric."""
+        answer_model = getattr(self.settings, "openai_model", None) if self.settings else None
+
+        if self.llm_judge_evaluator is not None:
+            # An injected evaluator is the caller's own; independence is not observable here.
+            return RagJudgeProvenance(
+                answer_model=answer_model,
+                judge_model="custom-evaluator",
+                judge_prompt_version=None,
+                models_are_independent=None,
+                evaluated_at=evaluated_at,
+            )
+
+        judge_model = (
+            getattr(self.settings, "rag_eval_llm_judge_model", None) if self.settings else None
+        )
+        independent = None
+        if judge_model and answer_model:
+            independent = self._normalize_model_name(judge_model) != self._normalize_model_name(
+                answer_model
+            )
+        return RagJudgeProvenance(
+            answer_model=answer_model,
+            judge_model=judge_model,
+            judge_prompt_version=JUDGE_PROMPT_VERSION,
+            models_are_independent=independent,
+            evaluated_at=evaluated_at,
+        )
 
     def _build_context(self, retrieved_chunks: list[RetrievedChunk]) -> str:
         """Assemble the answer context using the same path as production chat.
