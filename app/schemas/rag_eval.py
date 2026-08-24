@@ -5,6 +5,33 @@ from typing import Any
 from pydantic import BaseModel, Field, model_validator
 
 
+class RagEvidenceLabel(BaseModel):
+    """A stable, chunk-independent evidence span used as retrieval ground truth.
+
+    Page numbers are 1-based here because they are transcribed by humans from the
+    rendered document. Loader metadata is 0-based, so conversion happens in
+    ``app.rag.evidence.evidence_page_indices`` rather than at annotation time.
+    """
+
+    evidence_id: str = Field(min_length=1)
+    document_key: str | None = None
+    source_name: str = Field(min_length=1)
+    page_start: int = Field(ge=1)
+    page_end: int = Field(ge=1)
+    section: str | None = None
+    text: str = Field(min_length=1)
+    text_sha256: str | None = None
+    relevance_grade: int = Field(ge=1, le=2)
+
+    @model_validator(mode="after")
+    def validate_page_range(self) -> "RagEvidenceLabel":
+        if self.page_end < self.page_start:
+            raise ValueError(
+                f"Evidence '{self.evidence_id}' has page_end {self.page_end} before page_start {self.page_start}."
+            )
+        return self
+
+
 class RagEvaluationCase(BaseModel):
     case_id: str
     query: str = Field(min_length=1, max_length=4000)
@@ -12,20 +39,40 @@ class RagEvaluationCase(BaseModel):
     top_k: int | None = Field(default=None, ge=1, le=50)
     use_hybrid_search: bool | None = None
     use_rerank: bool | None = None
+    relevant_evidence: list[RagEvidenceLabel] = Field(default_factory=list)
     relevant_chunk_ids: list[str] = Field(default_factory=list)
     relevant_document_ids: list[str] = Field(default_factory=list)
     expected_sources: list[str] = Field(default_factory=list)
     reference_answer: str | None = None
     candidate_answer: str | None = None
     expected_answer_contains: list[str] = Field(default_factory=list)
+    answerable: bool = True
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_relevance_targets(self) -> "RagEvaluationCase":
-        if not self.relevant_chunk_ids and not self.relevant_document_ids and not self.expected_sources:
+        if (
+            not self.relevant_evidence
+            and not self.relevant_chunk_ids
+            and not self.relevant_document_ids
+            and not self.expected_sources
+            and self.answerable
+        ):
             raise ValueError(
-                "Each evaluation case must define relevant_chunk_ids, relevant_document_ids, or expected_sources."
+                "Each answerable evaluation case must define relevant_evidence, relevant_chunk_ids, "
+                "relevant_document_ids, or expected_sources."
             )
+        return self
+
+    @model_validator(mode="after")
+    def validate_evidence_ids_are_unique(self) -> "RagEvaluationCase":
+        seen: set[str] = set()
+        for label in self.relevant_evidence:
+            if label.evidence_id in seen:
+                raise ValueError(
+                    f"Case '{self.case_id}' repeats evidence_id '{label.evidence_id}'."
+                )
+            seen.add(label.evidence_id)
         return self
 
 
@@ -69,6 +116,40 @@ class RagMetricBundle(BaseModel):
     ndcg_at_k: float
     relevant_retrieved_count: int
     relevant_total_count: int
+
+
+class RagEvidenceMatchRecord(BaseModel):
+    evidence_id: str
+    matched: bool
+    effective_grade: int
+    labeled_grade: int
+    coverage_ratio: float
+    first_matched_rank: int | None = None
+    matched_chunk_ids: list[str] = Field(default_factory=list)
+    document_match_basis: str
+    page_verified: bool
+    rejection_reason: str | None = None
+
+
+class RagEvidenceMetricBundle(BaseModel):
+    evidence_recall_at_k: float
+    evidence_precision_at_k: float
+    evidence_mrr_at_k: float
+    evidence_ndcg_at_k: float
+    retrieval_sufficiency: float
+    matched_evidence_count: int
+    sufficient_evidence_count: int
+    total_evidence_count: int
+    matches: list[RagEvidenceMatchRecord] = Field(default_factory=list)
+
+
+class RagEvidenceMetricSummary(BaseModel):
+    case_count: int
+    evidence_recall_at_k: float
+    evidence_precision_at_k: float
+    evidence_mrr_at_k: float
+    evidence_ndcg_at_k: float
+    retrieval_sufficiency: float
 
 
 class RagAnswerMetricBundle(BaseModel):
@@ -126,12 +207,14 @@ class RagEvaluationCaseResult(BaseModel):
     query: str
     collection_id: str
     top_k: int
+    relevant_evidence_ids: list[str] = Field(default_factory=list)
     relevant_chunk_ids: list[str] = Field(default_factory=list)
     relevant_document_ids: list[str] = Field(default_factory=list)
     expected_sources: list[str] = Field(default_factory=list)
     retrieved: list[RagRetrievedItem] = Field(default_factory=list)
     primary_label_level: str
     primary_metrics: RagMetricBundle | None = None
+    evidence_metrics: RagEvidenceMetricBundle | None = None
     chunk_metrics: RagMetricBundle | None = None
     document_metrics: RagMetricBundle | None = None
     source_metrics: RagSourceMetricBundle | None = None
@@ -145,7 +228,12 @@ class RagEvaluationCaseResult(BaseModel):
 
     @model_validator(mode="after")
     def upgrade_legacy_source_only_metrics(self) -> "RagEvaluationCaseResult":
-        if self.relevant_chunk_ids or self.relevant_document_ids:
+        """Repair reports written before the primary-metric semantics were fixed.
+
+        Evidence and chunk/document labels carry their own primary metrics, so only
+        label-less reports are downgraded here.
+        """
+        if self.relevant_evidence_ids or self.relevant_chunk_ids or self.relevant_document_ids:
             return self
         if self.expected_sources:
             self.primary_label_level = "source-only"
@@ -251,6 +339,7 @@ class RagEvaluationSummary(BaseModel):
     top_k: int
     primary_label_level: str = "unavailable"
     primary_metrics: RagMetricSummary | None = None
+    evidence_metrics: RagEvidenceMetricSummary | None = None
     chunk_metrics: RagMetricSummary | None = None
     document_metrics: RagMetricSummary | None = None
     source_metrics: RagSourceMetricSummary | None = None

@@ -10,6 +10,7 @@ from starlette.datastructures import UploadFile
 
 from app.core.exceptions import BadRequestError
 from app.core.path_utils import normalize_document_storage_path, resolve_document_storage_path
+from app.rag.evidence import compute_document_key_from_bytes
 from app.services.document_service import DocumentService
 from app.services.ingestion_service import IngestionService
 
@@ -186,6 +187,11 @@ def test_ingestion_service_resolves_legacy_path_but_indexes_portable_source_path
     settings = build_settings(tmp_path / "data")
     captured: dict[str, object] = {}
 
+    # Ingestion hashes the real file to derive document_key, so the source must exist.
+    legacy_source = settings.data_dir / "raw/legacy.txt"
+    legacy_source.parent.mkdir(parents=True, exist_ok=True)
+    legacy_source.write_bytes("legacy content".encode("utf-8"))
+
     def fake_load_documents_from_path(file_path: Path) -> list[object]:
         captured["loaded_path"] = file_path
         return ["loaded"]
@@ -199,8 +205,10 @@ def test_ingestion_service_resolves_legacy_path_but_indexes_portable_source_path
         source_path: str,
         chunk_size: int,
         chunk_overlap: int,
+        document_key: str | None = None,
     ) -> list[dict]:
         captured["split_source_path"] = source_path
+        captured["document_key"] = document_key
         return [{"chunk_id": "chunk-1"}]
 
     monkeypatch.setattr("app.services.ingestion_service.load_documents_from_path", fake_load_documents_from_path)
@@ -216,4 +224,5 @@ def test_ingestion_service_resolves_legacy_path_but_indexes_portable_source_path
 
     assert captured["loaded_path"] == settings.data_dir / "raw/legacy.txt"
     assert captured["split_source_path"] == "raw/legacy.txt"
+    assert captured["document_key"] == compute_document_key_from_bytes("legacy content".encode("utf-8"))
     assert result["status"] == "indexed"

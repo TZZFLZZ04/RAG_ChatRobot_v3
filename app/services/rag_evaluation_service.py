@@ -15,6 +15,7 @@ from langchain_openai import ChatOpenAI
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
 from app.core.tracing import traced_span
+from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
 from app.schemas.chat import RetrievedChunk
@@ -26,6 +27,9 @@ from app.schemas.rag_eval import (
     RagEvaluationDataset,
     RagEvaluationReport,
     RagEvaluationSummary,
+    RagEvidenceMatchRecord,
+    RagEvidenceMetricBundle,
+    RagEvidenceMetricSummary,
     RagLatencyMetricBundle,
     RagLatencyMetricSummary,
     RagLlmJudgeMetricBundle,
@@ -189,6 +193,12 @@ class RagEvaluationService:
         )
         retrieval_ms = (perf_counter() - retrieval_started_at) * 1000
 
+        evidence_metrics, evidence_primary_metrics = self._build_evidence_metrics(
+            case=case,
+            retrieved_chunks=retrieved_chunks,
+            top_k=top_k,
+        ) if case.relevant_evidence else (None, None)
+
         chunk_metrics = self._build_metrics(
             retrieved_ids=[chunk.chunk_id for chunk in retrieved_chunks],
             relevant_ids=case.relevant_chunk_ids,
@@ -201,7 +211,12 @@ class RagEvaluationService:
             top_k=top_k,
         ) if case.relevant_document_ids else None
 
-        if chunk_metrics is not None:
+        # Evidence labels are the strongest ground truth available, so they take
+        # precedence over chunk/document ids, which are tied to a specific splitting run.
+        if evidence_metrics is not None:
+            primary_label_level = "evidence"
+            primary_metrics = evidence_primary_metrics
+        elif chunk_metrics is not None:
             primary_label_level = "chunk"
             primary_metrics = chunk_metrics
         elif document_metrics is not None:
@@ -282,8 +297,10 @@ class RagEvaluationService:
                 )
                 for index, chunk in enumerate(retrieved_chunks, start=1)
             ],
+            relevant_evidence_ids=[label.evidence_id for label in case.relevant_evidence],
             primary_label_level=primary_label_level,
             primary_metrics=primary_metrics,
+            evidence_metrics=evidence_metrics,
             chunk_metrics=chunk_metrics,
             document_metrics=document_metrics,
             source_metrics=source_metrics,
@@ -342,6 +359,9 @@ class RagEvaluationService:
         primary_metric_bundles = [
             item.primary_metrics for item in case_results if item.primary_metrics is not None
         ]
+        evidence_metric_bundles = [
+            item.evidence_metrics for item in case_results if item.evidence_metrics is not None
+        ]
         primary_label_levels = {item.primary_label_level for item in case_results}
         if len(primary_label_levels) == 1:
             primary_label_level = next(iter(primary_label_levels))
@@ -357,6 +377,9 @@ class RagEvaluationService:
             primary_label_level=primary_label_level,
             primary_metrics=self._aggregate_metric_summary(primary_metric_bundles)
             if primary_metric_bundles
+            else None,
+            evidence_metrics=self._aggregate_evidence_metric_summary(evidence_metric_bundles)
+            if evidence_metric_bundles
             else None,
             chunk_metrics=self._aggregate_metric_summary(chunk_metric_bundles) if chunk_metric_bundles else None,
             document_metrics=self._aggregate_metric_summary(document_metric_bundles)
@@ -406,6 +429,30 @@ class RagEvaluationService:
                 6,
             ),
             ndcg_at_k=round(sum(item.ndcg_at_k for item in metric_bundles) / case_count, 6),
+        )
+
+    def _aggregate_evidence_metric_summary(
+        self,
+        metric_bundles: list[RagEvidenceMetricBundle],
+    ) -> RagEvidenceMetricSummary:
+        case_count = len(metric_bundles)
+        return RagEvidenceMetricSummary(
+            case_count=case_count,
+            evidence_recall_at_k=round(
+                sum(item.evidence_recall_at_k for item in metric_bundles) / case_count, 6
+            ),
+            evidence_precision_at_k=round(
+                sum(item.evidence_precision_at_k for item in metric_bundles) / case_count, 6
+            ),
+            evidence_mrr_at_k=round(
+                sum(item.evidence_mrr_at_k for item in metric_bundles) / case_count, 6
+            ),
+            evidence_ndcg_at_k=round(
+                sum(item.evidence_ndcg_at_k for item in metric_bundles) / case_count, 6
+            ),
+            retrieval_sufficiency=round(
+                sum(item.retrieval_sufficiency for item in metric_bundles) / case_count, 6
+            ),
         )
 
     def _aggregate_answer_metric_summary(
@@ -542,6 +589,107 @@ class RagEvaluationService:
                 6,
             ),
         )
+
+    def _build_evidence_metrics(
+        self,
+        *,
+        case: RagEvaluationCase,
+        retrieved_chunks: list[RetrievedChunk],
+        top_k: int,
+    ) -> tuple[RagEvidenceMetricBundle, RagMetricBundle]:
+        """Score retrieval against stable evidence spans.
+
+        Returns the evidence bundle plus a comparable ``RagMetricBundle`` so the
+        dashboard's primary metric slot keeps a single shape across label levels.
+        """
+        ranked_chunks = retrieved_chunks[:top_k]
+        matches = match_evidence_against_chunks(
+            labels=case.relevant_evidence,
+            chunks=ranked_chunks,
+        )
+
+        total_evidence = len(matches)
+        matched_count = sum(1 for match in matches if match.matched)
+        sufficient_count = sum(1 for match in matches if match.effective_grade >= 2)
+
+        evidence_recall = matched_count / total_evidence if total_evidence else 0.0
+        # Sufficiency is all-or-nothing per case: a partially covered evidence set cannot
+        # answer the question completely, so it must not earn partial credit here.
+        retrieval_sufficiency = (
+            1.0 if total_evidence and sufficient_count == total_evidence else 0.0
+        )
+
+        # Precision is measured over retrieved chunks: how many of the returned chunks
+        # actually contributed to some labelled span.
+        contributing_chunk_ids = {
+            chunk_id for match in matches for chunk_id in match.matched_chunk_ids
+        }
+        evidence_precision = (
+            len(contributing_chunk_ids) / len(ranked_chunks) if ranked_chunks else 0.0
+        )
+
+        ranks = [match.first_matched_rank for match in matches if match.first_matched_rank]
+        evidence_mrr = 1.0 / min(ranks) if ranks else 0.0
+
+        evidence_ndcg = self._compute_graded_ndcg(
+            matches=matches,
+            ranked_chunks=ranked_chunks,
+        )
+
+        bundle = RagEvidenceMetricBundle(
+            evidence_recall_at_k=round(evidence_recall, 6),
+            evidence_precision_at_k=round(evidence_precision, 6),
+            evidence_mrr_at_k=round(evidence_mrr, 6),
+            evidence_ndcg_at_k=round(evidence_ndcg, 6),
+            retrieval_sufficiency=retrieval_sufficiency,
+            matched_evidence_count=matched_count,
+            sufficient_evidence_count=sufficient_count,
+            total_evidence_count=total_evidence,
+            matches=[RagEvidenceMatchRecord.model_validate(match.to_dict()) for match in matches],
+        )
+
+        primary_bundle = RagMetricBundle(
+            precision_at_k=round(evidence_precision, 6),
+            recall_at_k=round(evidence_recall, 6),
+            hit_rate_at_k=1.0 if matched_count else 0.0,
+            mrr_at_k=round(evidence_mrr, 6),
+            average_precision_at_k=round(evidence_precision * evidence_recall, 6),
+            ndcg_at_k=round(evidence_ndcg, 6),
+            relevant_retrieved_count=matched_count,
+            relevant_total_count=total_evidence,
+        )
+        return bundle, primary_bundle
+
+    def _compute_graded_ndcg(
+        self,
+        *,
+        matches: list[EvidenceMatch],
+        ranked_chunks: list[RetrievedChunk],
+    ) -> float:
+        """nDCG over 0/1/2 graded relevance, attributed to the rank each chunk sits at."""
+        if not ranked_chunks:
+            return 0.0
+
+        # A chunk inherits the highest grade among the evidence spans it contributes to.
+        grade_by_chunk: dict[str, int] = {}
+        for match in matches:
+            for chunk_id in match.matched_chunk_ids:
+                grade_by_chunk[chunk_id] = max(
+                    grade_by_chunk.get(chunk_id, 0),
+                    match.effective_grade,
+                )
+
+        gains = [grade_by_chunk.get(chunk.chunk_id, 0) for chunk in ranked_chunks]
+        dcg = sum(
+            (2**gain - 1) / log2(index + 1)
+            for index, gain in enumerate(gains, start=1)
+        )
+        ideal_gains = sorted(gains, reverse=True)
+        idcg = sum(
+            (2**gain - 1) / log2(index + 1)
+            for index, gain in enumerate(ideal_gains, start=1)
+        )
+        return dcg / idcg if idcg else 0.0
 
     def _build_metrics(
         self,

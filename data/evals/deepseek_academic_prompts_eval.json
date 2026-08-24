@@ -9,250 +9,1123 @@
     {
       "case_id": "role-preset-purpose",
       "query": "文档为什么建议在润色、语法检查或降重前先进行角色预设？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "role-preset-reason",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 1,
+          "page_end": 1,
+          "section": "学术角色预设",
+          "text": "论文中无论是润色，语法检查还是降重，都要先进行角色预设，先给定一个身份。例如你需要问论文方面的问题，可以先用这个指令对DeepSeek提问，提前预设好DeepSeek角色了，会让接下来的提问结果质量更高，语法更具准确性。",
+          "text_sha256": "sha256:90157287d45ba9e0baac63f79ff8dee84a61ddd064dc6ddb8051e318c4a228e0",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "文档认为先设定学术身份可以提升后续回答质量和语法准确性，并帮助模型遵循学术写作规范、优化语言表达和逻辑结构。",
-      "expected_answer_contains": ["角色预设", "回答质量", "语法"],
-      "metadata": {"category": "factual", "section": "学术角色预设", "evidence_pages": [1]}
+      "expected_answer_contains": [
+        "角色预设",
+        "回答质量",
+        "语法"
+      ],
+      "metadata": {
+        "category": "factual",
+        "section": "学术角色预设",
+        "evidence_pages": [
+          1
+        ]
+      }
     },
     {
       "case_id": "reviewer-expert-output",
       "query": "让模型扮演论文评审专家时，文档要求它怎样提出修改意见？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "reviewer-output-rule",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 2,
+          "page_end": 2,
+          "section": "论文评审专家",
+          "text": "注意，不要全文修改，您需要一一指出需要修改的地方，并且给出修改意见以及推荐的修改内容",
+          "text_sha256": "sha256:02ba8ee9a13a32b3300cf7dec0655090cd7ccf1918184f658365b62f03946582",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "不要直接修改全文，而要从专业角度逐一指出需要修改的位置，并分别给出修改意见和推荐的修改内容。",
-      "expected_answer_contains": ["不要", "全文", "逐一", "修改意见"],
-      "metadata": {"category": "constraint", "section": "论文评审专家", "evidence_pages": [2]}
+      "expected_answer_contains": [
+        "不要",
+        "全文",
+        "逐一",
+        "修改意见"
+      ],
+      "metadata": {
+        "category": "constraint",
+        "section": "论文评审专家",
+        "evidence_pages": [
+          2
+        ]
+      }
     },
     {
       "case_id": "paper-title-requirements",
       "query": "根据文档，依据摘要和关键词生成论文标题时，标题应满足哪些要求？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "title-requirements",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 4,
+          "page_end": 4,
+          "section": "写标题",
+          "text": "科学论文的标题应该是简洁、明确和有信息量的。你应该避免使用诸如研究、调查、发展或观察等词语。确保标题能够立即抓住听众的心。",
+          "text_sha256": "sha256:1d45d180c073f110811ef1b1e6aa281c6d13166a48aeed3b19a511d920795d8e",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "标题应与摘要使用相同语言，做到简洁、明确且信息充分，并避免使用“研究、调查、发展、观察”等空泛措辞，同时能够迅速吸引读者。",
-      "expected_answer_contains": ["相同语言", "简洁", "明确", "信息"],
-      "metadata": {"category": "multi_constraint", "section": "写标题", "evidence_pages": [4]}
+      "expected_answer_contains": [
+        "相同语言",
+        "简洁",
+        "明确",
+        "信息"
+      ],
+      "metadata": {
+        "category": "multi_constraint",
+        "section": "写标题",
+        "evidence_pages": [
+          4
+        ]
+      }
     },
     {
       "case_id": "english-title-output-format",
       "query": "文档中的英文标题生成指令要求提供多少个标题，输出格式是什么？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "english-title-count",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 5,
+          "page_end": 5,
+          "section": "写英文标题",
+          "text": "你需要为一篇研究论文提供5个好的英文标题，并解释为什么这个标题好。请以Markdown表格的形式提供你的输出，表格有两列，标题用中文。第一列给出英文标题，第二列用中文提供解释。",
+          "text_sha256": "sha256:cf96e6cdc33bba3537f3ed32d9bc437b867366c70902d94b26f915fc570b69ec",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "需要提供五个英文标题，并使用带中文表头的两列表格输出；第一列是英文标题，第二列用中文解释标题为何合适。",
-      "expected_answer_contains": ["五个", "两列", "英文标题", "中文"],
-      "metadata": {"category": "format", "section": "写英文标题", "evidence_pages": [4, 5]}
+      "expected_answer_contains": [
+        "五个",
+        "两列",
+        "英文标题",
+        "中文"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "写英文标题",
+        "evidence_pages": [
+          4,
+          5
+        ]
+      }
     },
     {
       "case_id": "abstract-components",
       "query": "文档建议研究论文摘要概括哪些核心内容？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "abstract-components",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 5,
+          "page_end": 5,
+          "section": "写摘要",
+          "text": "这个指令可以为你的研究论文撰写一个摘要，简洁地总结研究目标、方法、主要发现和意义，确保摘要清晰、连贯，同时遵循学术领域的具体指南和惯例。",
+          "text_sha256": "sha256:0601a42e441f39df57c181e01f79a4a006a87e0cacbeeddf96699eb80c2b387d",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "摘要应简洁概括研究目标、研究方法、主要发现以及研究的意义或影响。",
-      "expected_answer_contains": ["研究目标", "方法", "主要发现", "意义"],
-      "metadata": {"category": "factual", "section": "写摘要", "evidence_pages": [5]}
+      "expected_answer_contains": [
+        "研究目标",
+        "方法",
+        "主要发现",
+        "意义"
+      ],
+      "metadata": {
+        "category": "factual",
+        "section": "写摘要",
+        "evidence_pages": [
+          5
+        ]
+      }
     },
     {
       "case_id": "english-abstract-structure",
       "query": "文档中的英文摘要指令规定了怎样的内容顺序？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "english-abstract-order",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 6,
+          "page_end": 6,
+          "section": "写英文摘要",
+          "text": "摘要应首先提供研究背景或更广泛背景的全面概述，接着陈述描述研究的空白、局限性或问题。然后，描述手稿中使用的研究方法。此后，写出3-5句话展示关键发现。最后，包括一份强调手稿独特价值或重大贡献的声明。在生成摘要后，以中文提供解释，检查你是否遵循了指令，并以Markdown表格形式展示。",
+          "text_sha256": "sha256:e9642839438599a88e74650e773244c8b9d55f52e3996f2fb8bca4bb40cea429",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "先介绍研究背景，再说明研究空白、局限或问题，随后描述研究方法，用三到五句话展示关键发现，最后强调论文的独特价值或重要贡献，并用中文 Markdown 表格检查是否遵循要求。",
-      "expected_answer_contains": ["研究背景", "研究空白", "研究方法", "关键发现", "贡献"],
-      "metadata": {"category": "sequence", "section": "写英文摘要", "evidence_pages": [5, 6]}
+      "expected_answer_contains": [
+        "研究背景",
+        "研究空白",
+        "研究方法",
+        "关键发现",
+        "贡献"
+      ],
+      "metadata": {
+        "category": "sequence",
+        "section": "写英文摘要",
+        "evidence_pages": [
+          5,
+          6
+        ]
+      }
     },
     {
       "case_id": "paper-outline-sections",
       "query": "研究论文大纲指令建议包含哪些主要部分？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "outline-sections",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 7,
+          "page_end": 7,
+          "section": "论文大纲",
+          "text": "为研究论文起草一个结构良好的大纲，包括引言、文献综述、方法论、研究结果和结论，确保研究的合理性、创新性和对现有知识的贡献。",
+          "text_sha256": "sha256:bcea2c51f0b6760539067bb8beab34139593122bceae6d1b70b82ffdd5f60fe9",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "大纲应包括引言、文献综述、方法论、研究结果和结论；引言还应说明问题、主题相关性和研究目标。",
-      "expected_answer_contains": ["引言", "文献综述", "方法论", "研究结果", "结论"],
-      "metadata": {"category": "list", "section": "论文大纲", "evidence_pages": [7]}
+      "expected_answer_contains": [
+        "引言",
+        "文献综述",
+        "方法论",
+        "研究结果",
+        "结论"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "论文大纲",
+        "evidence_pages": [
+          7
+        ]
+      }
     },
     {
       "case_id": "english-polishing-goals",
       "query": "英文润色指令主要改进哪些方面，并要求怎样说明修改？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "english-polish-goals",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 8,
+          "page_end": 8,
+          "section": "英文润色",
+          "text": "请重新润色写作，以符合学术风格，提高拼写、语法、清晰度、简洁性和整体可读性。如有必要，重写整个句子。此外，请在Markdown表格中列出所有修改，并解释修改的原因。",
+          "text_sha256": "sha256:a925dc5b1b64d1674ac199dac9bfb2531bfcd503c63847fb73275d879e4746a8",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "它要求提升拼写、语法、清晰度、简洁性和整体可读性，必要时重写句子，并在 Markdown 表格中列出修改及其原因。",
-      "expected_answer_contains": ["拼写", "语法", "清晰度", "可读性", "Markdown"],
-      "metadata": {"category": "multi_constraint", "section": "英文润色", "evidence_pages": [8, 9]}
+      "expected_answer_contains": [
+        "拼写",
+        "语法",
+        "清晰度",
+        "可读性",
+        "Markdown"
+      ],
+      "metadata": {
+        "category": "multi_constraint",
+        "section": "英文润色",
+        "evidence_pages": [
+          8,
+          9
+        ]
+      }
     },
     {
       "case_id": "chinese-polishing-output",
       "query": "中文润色指令对输出内容有什么特别限制？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "chinese-polish-output",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 9,
+          "page_end": 9,
+          "section": "中文润色",
+          "text": "这个prompt特别指出，助手只需提供修改后的文本版本，而无需包含任何解释或额外的说明。",
+          "text_sha256": "sha256:fe04c4e27e8618a6cc7d6d468d9ac29d44a9f3d7e0de7c00d4df95d63af51eed",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "要求改善拼写、语法、清晰度、简洁性和可读性，拆分长句并减少重复，但只输出更正后的文本，不提供解释或额外说明。",
-      "expected_answer_contains": ["只输出", "更正后的文本", "不提供解释", "长句"],
-      "metadata": {"category": "constraint", "section": "中文润色", "evidence_pages": [9]}
+      "expected_answer_contains": [
+        "只输出",
+        "更正后的文本",
+        "不提供解释",
+        "长句"
+      ],
+      "metadata": {
+        "category": "constraint",
+        "section": "中文润色",
+        "evidence_pages": [
+          9
+        ]
+      }
     },
     {
       "case_id": "sci-polishing-table",
       "query": "SCI论文润色指令要求 Markdown 表格包含哪三类信息？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "sci-polish-table",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 10,
+          "page_end": 10,
+          "section": "SCI论文润色",
+          "text": "对于每个需要改进的段落，你需要将所有修改后的句子放在一个Markdown表格中，每一列分别包含以下内容：完整的原始句子；突出显示句子的修订部分；解释为什么做出这些更改。最后，重写整个更正后的段落。",
+          "text_sha256": "sha256:ff538613e49592ac53f4d4b60bc5dea34b57054c3386041a7783366d057e6a3e",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "表格应包含完整原句、突出显示的修订部分以及修改原因，最后还要重写完整的更正段落。",
-      "expected_answer_contains": ["完整原句", "修订部分", "修改原因", "更正后的段落"],
-      "metadata": {"category": "format", "section": "SCI论文润色", "evidence_pages": [9, 10]}
+      "expected_answer_contains": [
+        "完整原句",
+        "修订部分",
+        "修改原因",
+        "更正后的段落"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "SCI论文润色",
+        "evidence_pages": [
+          9,
+          10
+        ]
+      }
     },
     {
       "case_id": "grammar-check-boundary",
       "query": "纯语法和拼写检查指令与普通润色有什么区别？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "grammar-check-boundary",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 13,
+          "page_end": 13,
+          "section": "语法检查",
+          "text": "不要尝试润色文本，如果没有发现错误，请告诉我这段话很好。如果你发现了语法或拼写错误，请按照之前的例子，在双列的Markdown表格中列出你发现的错误，第一列放原始文本，第二列放更正后的文本，并突出显示你修正的关键词。",
+          "text_sha256": "sha256:835840d19c2a783b7c08b2fae910e1aa6274767f24d31d9de36ee7dfa691b843",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "该指令只检查语法和拼写，不进行润色；没有错误时说明段落良好，有错误时用两列 Markdown 表格展示原文与改正文本并突出修改关键词。",
-      "expected_answer_contains": ["不进行润色", "语法", "拼写", "两列"],
-      "metadata": {"category": "comparison", "section": "语法检查", "evidence_pages": [12, 13]}
+      "expected_answer_contains": [
+        "不进行润色",
+        "语法",
+        "拼写",
+        "两列"
+      ],
+      "metadata": {
+        "category": "comparison",
+        "section": "语法检查",
+        "evidence_pages": [
+          12,
+          13
+        ]
+      }
     },
     {
       "case_id": "background-principle-memory",
       "query": "文档如何利用预先说明的基本原理辅助后续论文润色？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "principle-memory",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 16,
+          "page_end": 16,
+          "section": "封装基本事实/原理/背景",
+          "text": "我需要你记住XXX原理：“.......”这样就相当于为一段内容，封装了一个函数名称，之后你再次提到XXX原理的时候，ChatDeepSeek就能快速知道你说的是哪些基本事实了。",
+          "text_sha256": "sha256:dcf0164e3a47815665af2a117d7fff782d232c98a866ebaf66f7b9bdaa40b767",
+          "relevance_grade": 2
+        },
+        {
+          "evidence_id": "principle-apply",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 16,
+          "page_end": 16,
+          "section": "封装基本事实/原理/背景",
+          "text": "如果有不符合事实或者逻辑的部分，请你参考XXX原理部分对上面的内容修改。",
+          "text_sha256": "sha256:e21862414d7a3e66c3a4f8d76f9e8ad1bafddb40565f64af7978d1ef1dcc3db0",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "先让模型记住某个命名的原理或背景事实，后续润色时再引用该原理，用它修正不符合事实或逻辑的内容。",
-      "expected_answer_contains": ["记住", "原理", "事实", "逻辑"],
-      "metadata": {"category": "process", "section": "封装基本事实/原理/背景", "evidence_pages": [16]}
+      "expected_answer_contains": [
+        "记住",
+        "原理",
+        "事实",
+        "逻辑"
+      ],
+      "metadata": {
+        "category": "process",
+        "section": "封装基本事实/原理/背景",
+        "evidence_pages": [
+          16
+        ]
+      }
     },
     {
       "case_id": "personalized-polishing-dimensions",
       "query": "个性化润色指令列出了哪些可选择的优化维度？请至少说明五项。",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "personalized-dimensions",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 17,
+          "page_end": 17,
+          "section": "个性化润色",
+          "text": "更精确的术语(Moreprecise)：选择更精确的词汇，例如使用“generate”代替“produce”精炼表达(Moreconcise)：去除冗余的表达以提高句子的清晰度和直接性。客观的语言(Moreobjective)：剔除含糊和主观性表述，以客观方式呈现信息。细化描述(Morespecific)：提供更具体的细节，以支持论点或想法。更连贯的表达(Morecoherent)：确保句子的组织性良好，逻辑流畅。保持风格一致(Moreconsistent)：确保用词和语调与整篇论文保持一致。符合学术风格(Moreacademic)：运用正确的学术用语如“moreover”和“consequently”。规范语法(Moreformalgrammar)：使用正确的语法或句法，避免语句不完整或偏离主题。深化细节描绘(Morenuanced)：使用精准的词汇和短语描述复杂或微妙的概念，使句子更加细化。",
+          "text_sha256": "sha256:ac5c124eb4c2f9f6532a99d9bdeff01f825080d77ad49b7810def0e5714079cf",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "可选择更精确、更简洁、更客观、更具体、更连贯、风格更一致、更符合学术风格、语法更正式以及描述更细致等维度。",
-      "expected_answer_contains": ["精确", "简洁", "客观", "连贯", "学术风格"],
-      "metadata": {"category": "list", "section": "个性化润色", "evidence_pages": [17, 18]}
+      "expected_answer_contains": [
+        "精确",
+        "简洁",
+        "客观",
+        "连贯",
+        "学术风格"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "个性化润色",
+        "evidence_pages": [
+          17,
+          18
+        ]
+      }
     },
     {
       "case_id": "academic-translation-style",
       "query": "第一条论文翻译指令对英文译文的风格和原意提出了什么要求？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "translation-style",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 18,
+          "page_end": 19,
+          "section": "论文翻译",
+          "text": "将我即将推出的中文内容翻译成优雅、精炼且具有学术性的英文。请在保持原意不变的前提下，将简单的词汇和句子替换为更复杂、更优美的表达方式。总体而言，语言风格应类似于《美国经济评论》学术期刊。如果您理解了，请先提供一个示例。",
+          "text_sha256": "sha256:72dd68a2c51ba02a3664efdc3889630ac0723f735936e3d678096d86950fd00e",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "译文应优雅、精炼并具有学术性，在保持原意不变的前提下使用更成熟的表达，整体风格参考《美国经济评论》，并先给出示例。",
-      "expected_answer_contains": ["保持原意", "学术", "美国经济评论", "示例"],
-      "metadata": {"category": "constraint", "section": "论文翻译", "evidence_pages": [18, 19]}
+      "expected_answer_contains": [
+        "保持原意",
+        "学术",
+        "美国经济评论",
+        "示例"
+      ],
+      "metadata": {
+        "category": "constraint",
+        "section": "论文翻译",
+        "evidence_pages": [
+          18,
+          19
+        ]
+      }
     },
     {
       "case_id": "translation-markdown-columns",
       "query": "要求提供两个翻译版本的中英翻译指令使用怎样的表格结构？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "translation-columns",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 20,
+          "page_end": 20,
+          "section": "中英翻译",
+          "text": "我希望你以Markdown表格的形式给出翻译结果，其中第一列是原文，第二列是第一版的翻译，第三列是第二版的翻译，并且每行只包含一句翻译。",
+          "text_sha256": "sha256:c9df68ef61bce1121e9c7ee550f12de38bb2fc72611986885ad749cef64c72a8",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "使用三列 Markdown 表格，第一列放原文，第二列放第一版翻译，第三列放第二版翻译，并且每行只包含一个句子。",
-      "expected_answer_contains": ["三列", "原文", "第一版", "第二版", "一句"],
-      "metadata": {"category": "format", "section": "中英翻译", "evidence_pages": [19, 20]}
+      "expected_answer_contains": [
+        "三列",
+        "原文",
+        "第一版",
+        "第二版",
+        "一句"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "中英翻译",
+        "evidence_pages": [
+          19,
+          20
+        ]
+      }
     },
     {
       "case_id": "plagiarism-reduction-methods",
       "query": "文档建议用哪些方法降低论文内容重复率？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "plagiarism-word-order",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 21,
+          "page_end": 21,
+          "section": "论文查重降重",
+          "text": "如果文章中连续13个字一样，就算重复。你需要通过调整主谓宾语序替换同义词、增减字数等方法，来达到论文去重的目的。",
+          "text_sha256": "sha256:0a91735eddf71c1576ac8ac2898dbfa303cdf62646d497adf3455f05adf3e7f6",
+          "relevance_grade": 2
+        },
+        {
+          "evidence_id": "plagiarism-voice-synonym",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 22,
+          "page_end": 22,
+          "section": "论文查重降重",
+          "text": "通过调整句子逻辑，利用主动被动替换，同义词替换，近义词替换来改写句子，同时分解长句，减少重复，请只提供文本的更正版本。",
+          "text_sha256": "sha256:4ec1bd834c75128f883ee2ef68c297360cd05d07dae8111e2ce9ded19faa2c52",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "可调整主谓宾或词语顺序，增减字数，替换同义词和近义词，转换主动与被动语态，拆分复杂长句并减少重复，同时保持逻辑和学术规范。",
-      "expected_answer_contains": ["调整", "语序", "同义词", "主动", "被动", "长句"],
-      "metadata": {"category": "list", "section": "论文查重降重", "evidence_pages": [21, 22]}
+      "expected_answer_contains": [
+        "调整",
+        "语序",
+        "同义词",
+        "主动",
+        "被动",
+        "长句"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "论文查重降重",
+        "evidence_pages": [
+          21,
+          22
+        ]
+      }
     },
     {
       "case_id": "comprehensive-rewrite-originality",
       "query": "综合改写指令怎样兼顾原创性与学术规范？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "comprehensive-rewrite",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 24,
+          "page_end": 24,
+          "section": "综合改写",
+          "text": "请通过整合新的想法和视角来修改本节，重新表述以确保内容具有独特性，并符合学术引用和原创性的标准。",
+          "text_sha256": "sha256:a80758b43119e53fd078cb28fd6cdeb4c609947c2045f06efe0cd153fd919c43",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "它建议整合新的想法和视角并重新表述内容，使内容具有独特性，同时遵守学术引用和原创性规范。",
-      "expected_answer_contains": ["新的想法", "重新表述", "学术引用", "原创性"],
-      "metadata": {"category": "factual", "section": "综合改写", "evidence_pages": [24]}
+      "expected_answer_contains": [
+        "新的想法",
+        "重新表述",
+        "学术引用",
+        "原创性"
+      ],
+      "metadata": {
+        "category": "factual",
+        "section": "综合改写",
+        "evidence_pages": [
+          24
+        ]
+      }
     },
     {
       "case_id": "reference-format-review",
       "query": "参考文献格式检查指令要求如何利用五个模板，并以什么格式输出？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "reference-format",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 26,
+          "page_end": 26,
+          "section": "检查参考文献格式",
+          "text": "所提供的参考文献必须与最初的五个模板保持一致性。请向我提供任何必要的更正建议或改进文本的建议。请提供一个Markdown表格，表格有三列，第一列是原文，第二列是更正后的文本，第三列是解释，然后提供所有已更正的参考文献。",
+          "text_sha256": "sha256:8db4f70c514d72a0bdeb30a0fa0f910b315ce2a9be12813161747ca736dc5366",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "先把五个参考文献模板作为统一格式指南，再检查新增参考文献的标点和空格等格式；用三列 Markdown 表格展示原文、更正文本和解释，最后给出全部更正后的参考文献。",
-      "expected_answer_contains": ["五个", "模板", "标点", "三列", "更正"],
-      "metadata": {"category": "process", "section": "检查参考文献格式", "evidence_pages": [25, 26]}
+      "expected_answer_contains": [
+        "五个",
+        "模板",
+        "标点",
+        "三列",
+        "更正"
+      ],
+      "metadata": {
+        "category": "process",
+        "section": "检查参考文献格式",
+        "evidence_pages": [
+          25,
+          26
+        ]
+      }
     },
     {
       "case_id": "apa-reference-output",
       "query": "按照 APA 格式校正参考文献时，文档特别强调了哪些输出要求？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "apa-output",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 26,
+          "page_end": 26,
+          "section": "APA参考文献",
+          "text": "首先请按照APA格式对以下参考文献格式进行校正，调整为严格符合APA的文献格式，最后我需要将参考文献以Markdown格式的代码块形式展示。需要注意的是期刊名称要全称，且斜体",
+          "text_sha256": "sha256:4c3082d60c1fcc9cc9668f2f7adaa2477d33a39e3f8643af78ecb8c0161bbfa1",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "参考文献应严格符合 APA 格式，并放在 Markdown 代码块中展示；期刊名称要写全称并使用斜体。",
-      "expected_answer_contains": ["APA", "Markdown", "代码块", "期刊名称", "斜体"],
-      "metadata": {"category": "format", "section": "APA参考文献", "evidence_pages": [26]}
+      "expected_answer_contains": [
+        "APA",
+        "Markdown",
+        "代码块",
+        "期刊名称",
+        "斜体"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "APA参考文献",
+        "evidence_pages": [
+          26
+        ]
+      }
     },
     {
       "case_id": "cover-letter-content",
       "query": "投稿 Nature 的 Cover Letter 指令要求提供和声明哪些内容？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "cover-letter",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 27,
+          "page_end": 27,
+          "section": "Cover Letter",
+          "text": "您需要为将手稿提交给《自然》杂志撰写一封格式正确的封面信。您应该声明该手稿尚未在任何其他期刊上考虑发表。简要介绍手稿的优点，并提供一个简短的总结，以向科学界突出研究结果的重要性。",
+          "text_sha256": "sha256:a1bb62150c6f391bab8f0493302ecead5f14474d6958727b4e06fe9036f43fe2",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "输入需要包含论文标题和摘要；信中要声明稿件未被其他期刊考虑发表，简要介绍稿件优点，并总结研究结果对科学界的重要性。",
-      "expected_answer_contains": ["标题", "摘要", "其他期刊", "优点", "重要性"],
-      "metadata": {"category": "multi_constraint", "section": "Cover Letter", "evidence_pages": [26, 27]}
+      "expected_answer_contains": [
+        "标题",
+        "摘要",
+        "其他期刊",
+        "优点",
+        "重要性"
+      ],
+      "metadata": {
+        "category": "multi_constraint",
+        "section": "Cover Letter",
+        "evidence_pages": [
+          26,
+          27
+        ]
+      }
     },
     {
       "case_id": "reviewer-feedback-plan",
       "query": "文档建议怎样处理审稿人的反馈？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "feedback-plan",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 27,
+          "page_end": 27,
+          "section": "解释审稿人反馈",
+          "text": "这个指令可以帮你分析和解释审稿人对提交的研究论文的反馈，识别关键问题和建议。然后创建一个详细的回应计划，说明如何在修订稿中解决或反驳每个点。",
+          "text_sha256": "sha256:8215772b50e8173accc26a62e83eaf0840f9e3fb51225dbd865c9db00dc08f42",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "应分析和解释审稿反馈，识别关键问题、建设性建议和需要改进的部分，并制定详细回应计划，说明如何在修订稿中解决或反驳每一点。",
-      "expected_answer_contains": ["关键问题", "建设性建议", "回应计划", "修订稿"],
-      "metadata": {"category": "process", "section": "解释审稿人反馈", "evidence_pages": [27]}
+      "expected_answer_contains": [
+        "关键问题",
+        "建设性建议",
+        "回应计划",
+        "修订稿"
+      ],
+      "metadata": {
+        "category": "process",
+        "section": "解释审稿人反馈",
+        "evidence_pages": [
+          27
+        ]
+      }
     },
     {
       "case_id": "paper-core-points-nine-questions",
       "query": "快速归纳单篇文献核心要点时，文档建议关注哪些问题？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "nine-questions",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 28,
+          "page_end": 28,
+          "section": "归纳文献核心要点",
+          "text": "请提炼一下这篇文章的核心观点。2.这篇文章的主题是什么？3.作者在哪些方面提供了新颖的见解？4.这篇文章主要采用了什么研究方法？5.文献中的数据支持了哪些观点？6.作者使用了哪些重要论据来支持观点？7.这篇文章对该领域有何贡献？8.能帮我找出文献的论文陈述吗？9.这篇文章的主要结论是什么？",
+          "text_sha256": "sha256:24bfc2075d9ddb898aab16438f0a4375e5bbcbf59cb02c6520dfa7f8c31c3312",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "应关注文章核心观点和主题、创新见解、研究方法、数据支持的观点、关键论据、领域贡献、论文陈述以及主要结论。",
-      "expected_answer_contains": ["主题", "创新", "研究方法", "数据", "贡献", "结论"],
-      "metadata": {"category": "list", "section": "归纳文献核心要点", "evidence_pages": [28]}
+      "expected_answer_contains": [
+        "主题",
+        "创新",
+        "研究方法",
+        "数据",
+        "贡献",
+        "结论"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "归纳文献核心要点",
+        "evidence_pages": [
+          28
+        ]
+      }
     },
     {
       "case_id": "deep-reading-output-format",
       "query": "深入阅读论文的指令对篇幅和最终排版提出了哪些要求？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "deep-reading-format",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 30,
+          "page_end": 30,
+          "section": "深入阅读论文",
+          "text": "在回答格式上,请注意以下几点:用三级标题对应以上六个问题，清晰划分不同部分1.使用Markdown格式，适当加入列表、加粗等排版元素2.引用原文时请使用blockquote的引用格式3.关键术语首次出现时请加粗4.使用中文书写，学术名词可以用英文补充5.适当插入图表，帮助理解论文内容",
+          "text_sha256": "sha256:caac08fa2a2ecbdce6ead09e5542834e1d84f203a3707aed0098f0832085ce68",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "先用约一千到一千五百字深入解读，再按六个问题用三级标题组织；整体使用 Markdown，原文引用用 blockquote，关键术语首次出现时加粗，使用中文并可补充英文术语，还可适当加入图表。",
-      "expected_answer_contains": ["1000", "1500", "三级标题", "Markdown", "blockquote", "加粗"],
-      "metadata": {"category": "format", "section": "深入阅读论文", "evidence_pages": [29, 30]}
+      "expected_answer_contains": [
+        "1000",
+        "1500",
+        "三级标题",
+        "Markdown",
+        "blockquote",
+        "加粗"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "深入阅读论文",
+        "evidence_pages": [
+          29,
+          30
+        ]
+      }
     },
     {
       "case_id": "paper-glossary-columns",
       "query": "文献术语表应包含哪三列，各自表达什么？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "glossary-columns",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 31,
+          "page_end": 31,
+          "section": "提取论文术语表",
+          "text": "这个术语表应该包括三列：术语、定义、和论文中的标题索引。术语是指作者提出的核心术语，或者相对我的知识水平可能不够理解的一些专业条目。定义应该符合论文原意，同时尽可能用平白的语言充分解释。论文中的标题索引是指这个术语在论文中出现的段落位置所在的标题，以方便我到原文中学习。请从整篇文章中提取符合要求的术语。并将输出格式化为Markdown表格。",
+          "text_sha256": "sha256:25c7f221be25980430e58d17c80f24a0b363772be093bf41cc09efacd9644ec9",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "术语表包含术语、定义和论文中的标题索引三列；术语选取核心或较难的专业概念，定义应忠于原意并尽量通俗，标题索引用于定位原文位置。",
-      "expected_answer_contains": ["术语", "定义", "标题索引", "原文"],
-      "metadata": {"category": "format", "section": "提取论文术语表", "evidence_pages": [30, 31]}
+      "expected_answer_contains": [
+        "术语",
+        "定义",
+        "标题索引",
+        "原文"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "提取论文术语表",
+        "evidence_pages": [
+          30,
+          31
+        ]
+      }
     },
     {
       "case_id": "structured-paper-summary",
       "query": "文档中的标准文献摘要模板包含哪些分析模块？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "summary-template",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 31,
+          "page_end": 32,
+          "section": "生成文献摘要",
+          "text": "摘要模板：我遵循一个特定的模板来总结论文。这包括：1、基本信息：关于论文的详细信息，如标题、作者、期刊、出版日期等。2、概述1）论文研究什么现象2）该论文的研究目的3）作者的主要观点3、关键概念1）研究的关键概念有什么，列出这些概念的中文和英文名称2）这些关键概念的定义3）这些关键概念的关系4、理论基础1）关于该论文要研究的现象，论文提到了什么相关理论2）这些理论间有什么冲实3）作者对这些理论的观点4）根据这篇研究，作者更支持哪个理论5、实验方法1）研究包含几个实验，实验间的关系2）各实验的自变量、因变量、控制变量是什么3）在各实验中，自变量、因变量的操作性定义6、结论1）研究中各个实验的主要结果2）研究的主要结论7、优势：论文在其领域中的强项或贡献8、弱点：1）识别论文的任何可改进的地方2）请根据你所了解的最新研究，为我提供一些独特的见解以便我在文章中进行讨论整体评估：对论文的重要性、原创性和影响进行评估。",
+          "text_sha256": "sha256:4fa8a9fb03f883c15b863a96b22ff837556f913305f75f438443f5e5892095eb",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "模板包括基本信息、研究概述、关键概念、理论基础、实验方法、结论、优势、弱点和整体评估。",
-      "expected_answer_contains": ["基本信息", "关键概念", "理论基础", "实验方法", "优势", "弱点", "整体评估"],
-      "metadata": {"category": "list", "section": "生成文献摘要", "evidence_pages": [31, 32]}
+      "expected_answer_contains": [
+        "基本信息",
+        "关键概念",
+        "理论基础",
+        "实验方法",
+        "优势",
+        "弱点",
+        "整体评估"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "生成文献摘要",
+        "evidence_pages": [
+          31,
+          32
+        ]
+      }
     },
     {
       "case_id": "compare-two-papers-dimensions",
       "query": "比较两篇研究时，文档要求从哪六个方面分析？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "compare-dimensions",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 32,
+          "page_end": 32,
+          "section": "文献比较阅读",
+          "text": "将这两篇研究对以下方面进行对比分析1.研究目的2.理论框架3.实验设计4.主要发现5.应用和意义6.研究局限",
+          "text_sha256": "sha256:de1390054388b2510f68d36cd214641f6d80df789974fc4bec1499d31859cb9d",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义以及研究局限六个方面进行比较。",
-      "expected_answer_contains": ["研究目的", "理论框架", "实验设计", "主要发现", "应用", "研究局限"],
-      "metadata": {"category": "list", "section": "文献比较阅读", "evidence_pages": [32]}
+      "expected_answer_contains": [
+        "研究目的",
+        "理论框架",
+        "实验设计",
+        "主要发现",
+        "应用",
+        "研究局限"
+      ],
+      "metadata": {
+        "category": "list",
+        "section": "文献比较阅读",
+        "evidence_pages": [
+          32
+        ]
+      }
     },
     {
       "case_id": "journal-matching-output",
       "query": "论文期刊匹配指令需要哪些输入，最终怎样排列结果？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "journal-matching",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 33,
+          "page_end": 33,
+          "section": "论文期刊匹配",
+          "text": "你只需向我提供15种最合适的期刊。你的回复应该包括期刊名称，对应的匹配分数（满分是10分）。我希望你在基于文本的excel表格中进行回复，并按匹配分数倒序排序。",
+          "text_sha256": "sha256:40151b1b73443d1d72fcdf403bdb6f8cc46700764368baff86ccf8c4eb783cad",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "输入论文标题、摘要和关键词，综合匹配相关且有信誉的期刊；输出十五种期刊及满分十分的匹配分数，使用文本表格并按分数从高到低排序。",
-      "expected_answer_contains": ["标题", "摘要", "关键词", "15", "匹配分数", "倒序"],
-      "metadata": {"category": "format", "section": "论文期刊匹配", "evidence_pages": [33]}
+      "expected_answer_contains": [
+        "标题",
+        "摘要",
+        "关键词",
+        "15",
+        "匹配分数",
+        "倒序"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "论文期刊匹配",
+        "evidence_pages": [
+          33
+        ]
+      }
     },
     {
       "case_id": "credible-data-sources",
       "query": "寻找研究数据源时，文档要求怎样判断和说明数据源？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "data-sources",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 35,
+          "page_end": 35,
+          "section": "寻找数据源",
+          "text": "识别和编译与研究主题相关的可信数据源，包括学术期刊、政府数据库、行业报告等。提供每个数据源的简要描述，强调其相关性和可信度，并注意访问限制。",
+          "text_sha256": "sha256:333eb541e9d0ac9968d3e6373e92a107dc328cbb332156bf296dfea05ac1f954",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "应选择与主题相关、权威、较新且符合研究目标的数据源，例如学术期刊、政府数据库和行业报告；同时简要说明相关性、可信度和访问限制。",
-      "expected_answer_contains": ["权威", "相关", "政府数据库", "行业报告", "访问限制"],
-      "metadata": {"category": "multi_constraint", "section": "寻找数据源", "evidence_pages": [35]}
+      "expected_answer_contains": [
+        "权威",
+        "相关",
+        "政府数据库",
+        "行业报告",
+        "访问限制"
+      ],
+      "metadata": {
+        "category": "multi_constraint",
+        "section": "寻找数据源",
+        "evidence_pages": [
+          35
+        ]
+      }
     },
     {
       "case_id": "research-direction-search-output",
       "query": "对指定主题搜索研究论文时，结果清单应包含哪些信息？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "direction-search",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 36,
+          "page_end": 36,
+          "section": "寻找并了解研究方向",
+          "text": "提供包括标题、作者、出版日期、摘要和全文链接的论文列表。对每篇论文写一个简短的总结，突出主要发现及其相关性，并确保引用来源。",
+          "text_sha256": "sha256:b9f55dc98372649fd7b0d51c53a5aafdaaa96e18de1903a7358b172ea6c8e6e1",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "论文应来自知名期刊、会议或学术机构；清单包含标题、作者、出版日期、摘要和全文链接，并为每篇论文提供突出主要发现及相关性的简短总结。",
-      "expected_answer_contains": ["标题", "作者", "出版日期", "摘要", "全文链接", "主要发现"],
-      "metadata": {"category": "format", "section": "寻找并了解研究方向", "evidence_pages": [36]}
+      "expected_answer_contains": [
+        "标题",
+        "作者",
+        "出版日期",
+        "摘要",
+        "全文链接",
+        "主要发现"
+      ],
+      "metadata": {
+        "category": "format",
+        "section": "寻找并了解研究方向",
+        "evidence_pages": [
+          36
+        ]
+      }
     },
     {
       "case_id": "research-question-quality",
       "query": "文档认为一个好的研究问题应具备哪些特征？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "question-quality",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 37,
+          "page_end": 37,
+          "section": "提出研究问题",
+          "text": "为给定主题制定一个全面的研究问题，确保问题清晰、具体且可研究。考虑潜在的变量、方法和结果，确保问题在学术讨论和社会实践中具有重要性和相关性。",
+          "text_sha256": "sha256:8d42a5d9771c5d9a743e4c80d7782a8eb8505aaf43decf90ce5090e3c9644143",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "研究问题应清晰、具体且可研究，能够回应现有知识中的空白或需求，并在相应学术领域及社会实践中具有重要性和相关性。",
-      "expected_answer_contains": ["清晰", "具体", "可研究", "空白", "重要性"],
-      "metadata": {"category": "factual", "section": "提出研究问题", "evidence_pages": [37]}
+      "expected_answer_contains": [
+        "清晰",
+        "具体",
+        "可研究",
+        "空白",
+        "重要性"
+      ],
+      "metadata": {
+        "category": "factual",
+        "section": "提出研究问题",
+        "evidence_pages": [
+          37
+        ]
+      }
     },
     {
       "case_id": "research-method-selection",
       "query": "为研究主题推荐方法时，文档要求同时考虑哪些内容？",
-      "expected_sources": ["50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"],
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "method-selection",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 37,
+          "page_end": 37,
+          "section": "找出合适的研究方法",
+          "text": "建议适合研究主题的定性和定量研究方法，并解释每种方法的相关性和潜在优势。讨论每种方法的局限性和挑战，并提供可能的解决方案或替代方法。",
+          "text_sha256": "sha256:153327bbb3019a0731dcffa7de8ef90831beaaeca02793eb13f527f24cbbe07a",
+          "relevance_grade": 2
+        }
+      ],
       "reference_answer": "应同时建议适用的定性和定量研究方法，解释每种方法与主题的相关性和潜在优势，并讨论局限、挑战以及可能的解决方案或替代方法。",
-      "expected_answer_contains": ["定性", "定量", "相关性", "优势", "局限", "解决方案"],
-      "metadata": {"category": "multi_constraint", "section": "找出合适的研究方法", "evidence_pages": [37, 38]}
+      "expected_answer_contains": [
+        "定性",
+        "定量",
+        "相关性",
+        "优势",
+        "局限",
+        "解决方案"
+      ],
+      "metadata": {
+        "category": "multi_constraint",
+        "section": "找出合适的研究方法",
+        "evidence_pages": [
+          37,
+          38
+        ]
+      }
     }
-  ]
+  ],
+  "dataset_version": "2026-08-20-evidence-v1",
+  "document_keys": {
+    "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca"
+  }
 }

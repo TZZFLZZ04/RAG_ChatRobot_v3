@@ -351,6 +351,22 @@ function renderActiveReport() {
   } else {
     elements.evalSummaryGrid.appendChild(buildMetricCard("主检索指标", primaryDisplay.value, primaryDisplay.note));
   }
+  if (summary.evidence_metrics) {
+    elements.evalSummaryGrid.appendChild(
+      buildMetricCard(
+        "证据召回",
+        formatScore(summary.evidence_metrics.evidence_recall_at_k),
+        `nDCG ${formatScore(summary.evidence_metrics.evidence_ndcg_at_k)}`,
+      ),
+    );
+    elements.evalSummaryGrid.appendChild(
+      buildMetricCard(
+        "证据充分率",
+        formatScore(summary.evidence_metrics.retrieval_sufficiency),
+        "Top-K 是否足以作答",
+      ),
+    );
+  }
   elements.evalSummaryGrid.appendChild(buildMetricCard("Source", formatScore(summary.source_metrics?.source_match), "source match"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Latency", summary.latency_metrics?.avg_total_ms ? `${Number(summary.latency_metrics.avg_total_ms).toFixed(0)} ms` : "-", "avg total"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Tokens", summary.token_usage?.avg_total_tokens ? Number(summary.token_usage.avg_total_tokens).toFixed(0) : "-", "avg total"));
@@ -378,6 +394,34 @@ function renderActiveReport() {
 
     article.appendChild(title);
     article.appendChild(meta);
+
+    if (item.evidence_metrics) {
+      const evidence = document.createElement("div");
+      evidence.className = "document-meta";
+      const summaryLine =
+        `证据 ${item.evidence_metrics.matched_evidence_count}/${item.evidence_metrics.total_evidence_count} 命中` +
+        ` | 充分 ${item.evidence_metrics.sufficient_evidence_count}/${item.evidence_metrics.total_evidence_count}` +
+        ` | MRR ${formatScore(item.evidence_metrics.evidence_mrr_at_k)}`;
+      evidence.textContent = summaryLine;
+      article.appendChild(evidence);
+
+      const missed = (item.evidence_metrics.matches || []).filter(
+        (match) => match.effective_grade < 2,
+      );
+      if (missed.length) {
+        const alert = document.createElement("div");
+        alert.className = "detail-alert";
+        alert.textContent = `未充分召回证据: ${missed
+          .map(
+            (match) =>
+              `${match.evidence_id}（覆盖 ${formatScore(match.coverage_ratio)}${
+                match.rejection_reason ? `, ${match.rejection_reason}` : ""
+              }）`,
+          )
+          .join(" | ")}`;
+        article.appendChild(alert);
+      }
+    }
 
     if (item.answer) {
       const answer = document.createElement("p");

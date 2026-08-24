@@ -398,9 +398,13 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
 
 - 使用独立 JSON 数据集描述评估 case，不依赖前端或 HTTP 接口
 - 支持 `collection_id`、`top_k`、`use_hybrid_search`、`use_rerank` 的数据集级和 case 级覆盖
-- 同时支持 `relevant_chunk_ids` 与 `relevant_document_ids` 两种标注粒度
+- 支持 `relevant_evidence`、`relevant_chunk_ids`、`relevant_document_ids` 三种标注粒度
 - 自动输出 `Precision@K`、`Recall@K`、`HitRate@K`、`MRR@K`、`MAP@K`、`NDCG@K`
-- 当同时提供 chunk 和 document 标注时，默认以 chunk 作为 primary metric，并保留 document 指标
+- 主指标优先级为 evidence → chunk → document → source-only；只有来源标注时显示“不可测”而不是 `0`
+- `relevant_evidence` 是与切分无关的稳定真值：标签绑定文档内容哈希 `document_key`、页码和引文，
+  不绑定会随重新切分变化的 `chunk_id`；重新切分或更换 chunk_size 后无需重新标注
+- evidence 标注额外输出 `evidence_recall_at_k`、`evidence_precision_at_k`、`evidence_mrr_at_k`、
+  `evidence_ndcg_at_k`（0/1/2 分级）和 `retrieval_sufficiency`
 - 支持 `candidate_answer` 直接评分，也支持基于当前 RAG 检索结果自动生成答案再评分
 - 自动输出 `overall_answer_score`、`groundedness_score`、`grounded_sentence_ratio`、`query_term_coverage`
 - 如果提供 `expected_answer_contains` 或 `reference_answer`，会额外计算答案覆盖率与参考答案相似度
@@ -409,6 +413,7 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
 新增文件：
 
 - `app/schemas/rag_eval.py`：评估数据集、case、检索/答案报告 schema
+- `app/rag/evidence.py`：`document_key` 计算、引文规范化与与切分无关的证据匹配
 - `app/services/rag_evaluation_service.py`：检索评估、答案评估、groundedness 评分与指标聚合
 - `scripts/run_rag_evaluation.py`：命令行评估入口
 - `data/evals/sample_retrieval_eval.json`：示例评估集模板
@@ -426,6 +431,19 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
     {
       "case_id": "leave-policy-annual-leave",
       "query": "员工年假制度是什么？",
+      "relevant_evidence": [
+        {
+          "evidence_id": "annual-leave-days",
+          "document_key": "sha256:...",
+          "source_name": "employee-handbook.pdf",
+          "page_start": 12,
+          "page_end": 12,
+          "section": "年假",
+          "text": "人工选取的最小充分证据原文",
+          "text_sha256": "sha256:...",
+          "relevance_grade": 2
+        }
+      ],
       "relevant_chunk_ids": ["chunk-id-1"],
       "relevant_document_ids": ["document-id-1"],
       "reference_answer": "员工年假制度包含年假规则和审批流程。",
@@ -435,6 +453,17 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
   ]
 }
 ```
+
+`relevant_evidence` 字段约定：
+
+- `page_start` / `page_end` 为 **1-based**（人工按渲染页码抄录）。loader 元数据是 0-based，
+  转换只发生在 `app/rag/evidence.evidence_page_indices`，两套基准不会在其他地方混用。
+- `document_key` 是源文件字节的 sha256，入库时由 `IngestionService` 写入每个 chunk 的元数据。
+  在 `document_key` 之前入库的旧索引没有该键，此时匹配回退到 `source_name`，
+  并在报告中以 `document_match_basis` 显式标记回退，不会当作强匹配。
+- `relevance_grade` 只允许 `1`（部分相关）或 `2`（充分证据）。实际得分还取决于召回覆盖率：
+  覆盖率不足时会从 2 降级为 1，因此 `retrieval_sufficiency` 不会被部分命中虚高。
+- 证据匹配不复用检索/重排的关键词打分函数，避免"因共享词项被召回"与"支持答案"互相印证。
 
 运行方式：
 
