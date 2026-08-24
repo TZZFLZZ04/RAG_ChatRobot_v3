@@ -63,7 +63,14 @@ class Settings(BaseSettings):
 
     rag_chunk_size: int = 500
     rag_chunk_overlap: int = 80
-    rag_top_k: int = 5
+    # Wide recall: retrieve well beyond what the prompt will hold, then let
+    # rag_context_max_chunks decide what reaches the answer model. Measured on the
+    # DeepSeek eval set, widening 5 -> 20 raised evidence sufficiency 0.742 -> 0.936.
+    rag_top_k: int = 20
+    # Chunk budget for the answer context. Past ~12 chunks additional context added no
+    # evidence coverage on the eval set while still costing tokens, so this is the knee
+    # rather than an arbitrary cap. None means only the character budget applies.
+    rag_context_max_chunks: int | None = 12
     rag_score_threshold: float = 0.0
     rag_use_hybrid_search: bool = True
     rag_use_rerank: bool = True

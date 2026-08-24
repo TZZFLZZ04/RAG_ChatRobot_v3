@@ -80,7 +80,9 @@ class RagEvaluationDataset(BaseModel):
     dataset_name: str
     description: str | None = None
     default_collection_id: str | None = None
-    default_top_k: int = Field(default=5, ge=1, le=50)
+    # None means "use the deployed rag_top_k". A hardcoded value here silently overrides
+    # the running configuration, so the report would describe a setup nobody serves.
+    default_top_k: int | None = Field(default=None, ge=1, le=50)
     default_use_hybrid_search: bool | None = None
     default_use_rerank: bool | None = None
     cases: list[RagEvaluationCase] = Field(default_factory=list)

@@ -59,11 +59,18 @@ def build_answer_context(
     chunks: list[RetrievedChunk],
     *,
     max_chars: int,
+    max_chunks: int | None = None,
     separator: str = "\n\n",
 ) -> AnswerContext:
-    """Build the answer context, keeping whole chunks and skipping redundant text."""
+    """Build the answer context, keeping whole chunks and skipping redundant text.
+
+    ``max_chunks`` bounds how many chunks reach the prompt independently of the character
+    budget. Wide recall deliberately retrieves far more candidates than belong in a prompt;
+    past a certain count extra chunks add tokens without adding evidence coverage, and
+    long contexts push material into the positions models attend to least.
+    """
     result = AnswerContext(context="")
-    if max_chars <= 0:
+    if max_chars <= 0 or (max_chunks is not None and max_chunks <= 0):
         result.dropped_chunk_ids = [chunk.chunk_id for chunk in chunks if (chunk.content or "").strip()]
         return result
 
@@ -94,6 +101,12 @@ def build_answer_context(
                 if not text:
                     result.duplicate_chunk_ids.append(chunk.chunk_id)
                     continue
+
+        if max_chunks is not None and len(parts) >= max_chunks:
+            # Chunk budget spent. Duplicates never reach here, so a skipped duplicate
+            # does not cost a slot.
+            result.dropped_chunk_ids.append(chunk.chunk_id)
+            continue
 
         header = f"[{len(parts) + 1}] {chunk.source_name}\n"
         block = f"{header}{text}"

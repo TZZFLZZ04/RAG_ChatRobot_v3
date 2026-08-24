@@ -2,7 +2,6 @@
   "dataset_name": "deepseek-academic-prompts-eval",
   "description": "基于《50个顶级的DeepSeek学术论文指令，强烈建议收藏！》整理的检索与回答评测集。以来源文件名为稳定标签，运行时通过 --collection-id 指定实际集合。",
   "default_collection_id": null,
-  "default_top_k": 5,
   "default_use_hybrid_search": true,
   "default_use_rerank": true,
   "cases": [
@@ -1124,7 +1123,7 @@
       }
     }
   ],
-  "dataset_version": "2026-08-20-evidence-v1",
+  "dataset_version": "2026-08-24-evidence-v1.1",
   "document_keys": {
     "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca"
   }

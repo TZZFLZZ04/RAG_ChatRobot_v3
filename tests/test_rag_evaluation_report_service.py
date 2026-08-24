@@ -43,7 +43,7 @@ class FakeRagEvaluationService:
                 "summary": {
                     "dataset_name": dataset.dataset_name,
                     "total_cases": len(dataset.cases),
-                    "top_k": dataset.default_top_k,
+                    "top_k": dataset.default_top_k or 5,
                     "primary_metrics": {
                         "case_count": len(dataset.cases),
                         "precision_at_k": 1.0,

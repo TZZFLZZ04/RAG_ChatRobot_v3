@@ -96,7 +96,7 @@ class RagEvaluationService:
         progress_callback: Callable[[int, int], None] | None = None,
     ) -> RagEvaluationReport:
         case_results: list[RagEvaluationCaseResult] = []
-        summary_top_k = top_k_override or dataset.default_top_k
+        summary_top_k = top_k_override or dataset.default_top_k or self._configured_top_k()
         total_cases = len(dataset.cases)
 
         for completed_cases, case in enumerate(dataset.cases, start=1):
@@ -172,7 +172,12 @@ class RagEvaluationService:
                 f"Evaluation case '{case.case_id}' is missing collection_id and dataset default_collection_id."
             )
 
-        top_k = top_k_override or case.top_k or dataset.default_top_k
+        top_k = (
+            top_k_override
+            or case.top_k
+            or dataset.default_top_k
+            or self._configured_top_k()
+        )
         use_hybrid_search = self._resolve_optional_override(
             use_hybrid_search_override,
             case.use_hybrid_search,
@@ -327,6 +332,16 @@ class RagEvaluationService:
             ),
             token_usage=token_usage,
             notes=notes,
+        )
+
+    def _configured_top_k(self) -> int:
+        """The deployed retrieval width, used when nothing pins top_k explicitly."""
+        configured = getattr(self.settings, "rag_top_k", None) if self.settings else None
+        if configured:
+            return int(configured)
+        raise ValueError(
+            "top_k is unresolved: pass an override, set it on the case or dataset, "
+            "or configure rag_top_k."
         )
 
     def _build_case_notes(
@@ -1064,7 +1079,12 @@ class RagEvaluationService:
         max_chars = (
             self.settings.rag_max_context_chars if self.settings is not None else 8000
         )
-        return build_answer_context(retrieved_chunks, max_chars=max_chars).context
+        max_chunks = getattr(self.settings, "rag_context_max_chunks", None)
+        return build_answer_context(
+            retrieved_chunks,
+            max_chars=max_chars,
+            max_chunks=max_chunks,
+        ).context
 
     def _normalize_content(self, content) -> str:
         if isinstance(content, str):

@@ -192,10 +192,17 @@ class ChatService:
             use_hybrid_search=payload.use_hybrid_search,
             use_rerank=payload.use_rerank,
         )
-        sources = self._build_sources(retrieved_chunks)
         assembled_context = build_answer_context(
             retrieved_chunks,
             max_chars=self.settings.rag_max_context_chars,
+            max_chunks=getattr(self.settings, "rag_context_max_chunks", None),
+        )
+        # Cite only what the model actually saw. Wide recall returns far more chunks than
+        # reach the prompt, and listing a chunk the answer was never grounded in would
+        # misattribute the answer to it.
+        grounded_ids = set(assembled_context.included_chunk_ids)
+        sources = self._build_sources(
+            [chunk for chunk in retrieved_chunks if chunk.chunk_id in grounded_ids]
         )
         messages = self._build_messages(
             history=history,

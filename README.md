@@ -392,12 +392,36 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
 - `use_rerank`
 - `use_query_rewrite`
 
+## 宽召回与上下文预算
+
+检索宽度与上下文宽度是两个独立旋钮：
+
+- `RAG_TOP_K=20`：检索远多于 prompt 能容纳的候选。
+- `RAG_CONTEXT_MAX_CHUNKS=12`：只让排名最前的 12 块进入回答上下文。
+- `RAG_MAX_CONTEXT_CHARS=8000`：字符预算，作为第二道约束。
+
+上下文按**整块**选取，装不下的整块丢弃而非从中间截断——半句残片不带任何标记，模型无法得知自己读到的是片段。同文档相邻块会裁掉 splitter 故意重复的 overlap，已被包含的重复内容直接跳过。裁剪只使用线上可得信号（排名、重复、预算），不使用任何评测标签。
+
+在 DeepSeek 评测集（31 题，Milvus）上的实测取舍：
+
+| | top_k=5 | top_k=20 / cap=12 | 变化 |
+|---|---|---|---|
+| evidence recall | 0.8387 | 0.9839 | +0.1452 |
+| retrieval sufficiency | 0.7742 | 0.9677 | +0.1935 |
+| groundedness | 0.4569 | 0.4791 | +0.0222 |
+| 无依据陈述数 | 0.7097 | 0.6129 | −0.0968 |
+| prompt tokens | 1056 | 2336 | **+121%** |
+
+`cap=12` 是实测拐点：超过 12 块后 evidence 指标不再变化，只增加 token。上下文引用的 sources 只包含真正进入 prompt 的块——列出模型没看过的块会把答案错误归因给它。
+
 ## RAG 评估体系
 
 当前项目已补充一套覆盖“检索质量 + 回答质量 + groundedness”的 RAG 评估体系，特点如下：
 
 - 使用独立 JSON 数据集描述评估 case，不依赖前端或 HTTP 接口
 - 支持 `collection_id`、`top_k`、`use_hybrid_search`、`use_rerank` 的数据集级和 case 级覆盖
+- `top_k` 优先级为：命令行覆盖 → case → 数据集 `default_top_k` → 系统 `RAG_TOP_K`。
+  数据集不写 `default_top_k` 时按当前部署宽度评测；写死会让报告描述一个没人实际运行的配置
 - 支持 `relevant_evidence`、`relevant_chunk_ids`、`relevant_document_ids` 三种标注粒度
 - 自动输出 `Precision@K`、`Recall@K`、`HitRate@K`、`MRR@K`、`MAP@K`、`NDCG@K`
 - 主指标优先级为 evidence → chunk → document → source-only；只有来源标注时显示“不可测”而不是 `0`
@@ -424,6 +448,7 @@ RAG_QUERY_REWRITE_MAX_CHARS=300
 {
   "dataset_name": "sample-retrieval-eval",
   "default_collection_id": "your-collection-id",
+  "_comment": "不写 default_top_k 即按部署的 RAG_TOP_K 评测；下面示例故意固定宽度",
   "default_top_k": 5,
   "default_use_hybrid_search": true,
   "default_use_rerank": true,

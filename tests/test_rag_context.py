@@ -164,14 +164,34 @@ def test_chunks_with_blank_content_are_ignored() -> None:
 
 
 def test_selection_uses_no_evidence_or_gold_signal() -> None:
-    """§8.3 B item 5: trimming must not consult evaluation ground truth."""
+    """§8.3 B item 5: trimming must not consult evaluation ground truth.
+
+    Checks executable code rather than raw text: prose explaining *why* labels are not
+    used would otherwise fail, which says nothing about what the code actually reads.
+    """
+    import ast
     import inspect
 
     import app.rag.context as context_module
 
-    source = inspect.getsource(context_module)
-    for forbidden in ("evidence", "relevant_evidence", "gold", "relevance_grade"):
-        assert forbidden not in source.lower(), forbidden
+    tree = ast.parse(inspect.getsource(context_module))
+    forbidden = {"evidence", "relevant_evidence", "gold", "relevance_grade", "evidence_id"}
+
+    referenced: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            referenced.add(node.id.lower())
+        elif isinstance(node, ast.Attribute):
+            referenced.add(node.attr.lower())
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # Docstrings are Constant nodes too, so only flag short string literals that
+            # could plausibly be a metadata key lookup.
+            if len(node.value) <= 64:
+                referenced.add(node.value.lower())
+        elif isinstance(node, ast.arg):
+            referenced.add(node.arg.lower())
+
+    assert not (referenced & forbidden), referenced & forbidden
 
 
 def test_result_reports_used_chars_for_measurement() -> None:
@@ -179,3 +199,56 @@ def test_result_reports_used_chars_for_measurement() -> None:
 
     assert result.used_chars == len(result.context)
     assert result.used_chars > 0
+
+
+def test_max_chunks_caps_how_many_chunks_enter_the_context() -> None:
+    """Wide recall retrieves many chunks; only the best few belong in the prompt."""
+    chunks = [chunk(f"c{i}", f"内容{i}。", chunk_index=i) for i in range(20)]
+
+    result = build_answer_context(chunks, max_chars=8000, max_chunks=12)
+
+    assert len(result.included_chunk_ids) == 12
+    assert result.included_chunk_ids == [f"c{i}" for i in range(12)]
+    assert result.dropped_chunk_ids == [f"c{i}" for i in range(12, 20)]
+
+
+def test_max_chunks_keeps_the_highest_ranked_chunks() -> None:
+    """Retrieval order is the ranking, so the cap must take a prefix, not a sample."""
+    chunks = [chunk("best", "最相关。"), chunk("mid", "次相关。", chunk_index=1), chunk("worst", "最不相关。", chunk_index=2)]
+
+    result = build_answer_context(chunks, max_chars=8000, max_chunks=2)
+
+    assert result.included_chunk_ids == ["best", "mid"]
+    assert result.dropped_chunk_ids == ["worst"]
+
+
+def test_max_chunks_none_means_only_the_char_budget_applies() -> None:
+    chunks = [chunk(f"c{i}", f"内容{i}。", chunk_index=i) for i in range(20)]
+
+    result = build_answer_context(chunks, max_chars=8000, max_chunks=None)
+
+    assert len(result.included_chunk_ids) == 20
+
+
+def test_duplicates_do_not_consume_the_chunk_budget() -> None:
+    """A skipped duplicate adds nothing to the prompt, so it must not cost a slot."""
+    body = "重复内容。"
+    chunks = [
+        chunk("c0", body),
+        chunk("c1", body, chunk_index=1),
+        chunk("c2", "新内容。", chunk_index=2),
+    ]
+
+    result = build_answer_context(chunks, max_chars=8000, max_chunks=2)
+
+    assert result.included_chunk_ids == ["c0", "c2"]
+    assert result.duplicate_chunk_ids == ["c1"]
+
+
+def test_char_budget_still_applies_under_the_chunk_cap() -> None:
+    chunks = [chunk(f"c{i}", f"很长的内容{i}。" * 20, chunk_index=i) for i in range(10)]
+
+    result = build_answer_context(chunks, max_chars=300, max_chunks=8)
+
+    assert len(result.context) <= 300
+    assert len(result.included_chunk_ids) < 8
