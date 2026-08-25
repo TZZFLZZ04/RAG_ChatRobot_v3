@@ -86,18 +86,43 @@ def test_every_label_stores_a_matching_quote_hash(dataset: RagEvaluationDataset)
     assert mismatched == []
 
 
-def test_labelled_pages_stay_within_declared_evidence_pages(dataset: RagEvaluationDataset) -> None:
+def test_grade_two_pages_stay_within_declared_evidence_pages(
+    dataset: RagEvaluationDataset,
+) -> None:
+    """Applies to grade 2 only.
+
+    metadata.evidence_pages records where the *sufficient* evidence lives. Grade-1 spans are
+    sibling passages elsewhere in the corpus by definition, so requiring them onto the same
+    pages would forbid grade 1 from existing at all.
+    """
     violations: list[str] = []
     for case in dataset.cases:
         declared = set(case.metadata.get("evidence_pages", []))
         if not declared:
             continue
         for label in case.relevant_evidence:
+            if label.relevance_grade < 2:
+                continue
             labelled = set(range(label.page_start, label.page_end + 1))
             if not labelled <= declared:
                 violations.append(f"{case.case_id}/{label.evidence_id}")
 
     assert violations == []
+
+
+def test_grade_one_spans_exist_and_carry_a_page_of_their_own(
+    dataset: RagEvaluationDataset,
+) -> None:
+    """Grade 1 must be present for graded nDCG to mean anything on real data (§5.6)."""
+    grade_one = [
+        label
+        for case in dataset.cases
+        for label in case.relevant_evidence
+        if label.relevance_grade == 1
+    ]
+
+    assert grade_one, "dataset has no grade-1 spans"
+    assert all(label.page_start >= 1 for label in grade_one)
 
 
 def test_dataset_declares_the_document_key_of_the_annotated_pdf(dataset: RagEvaluationDataset) -> None:
@@ -128,6 +153,10 @@ def test_all_evidence_remains_fully_covered_under_different_chunk_sizes(
     for case in dataset.cases:
         matches = match_evidence_against_chunks(labels=case.relevant_evidence, chunks=chunks)
         for label, match in zip(case.relevant_evidence, matches):
+            # Grade-1 labels are capped at effective grade 1 by construction, so only the
+            # sufficient (grade-2) spans can be asserted to stay fully covered.
+            if label.relevance_grade < 2:
+                continue
             if match.effective_grade < 2:
                 insufficient.append(f"{case.case_id}/{label.evidence_id}")
 
@@ -148,6 +177,9 @@ def test_evidence_still_matches_indexes_ingested_before_document_key_existed(
         matches = match_evidence_against_chunks(labels=case.relevant_evidence, chunks=chunks)
         for label, match in zip(case.relevant_evidence, matches):
             bases.add(match.document_match_basis)
+            # Grade-1 labels cap at effective grade 1, so only grade 2 can be asserted here.
+            if label.relevance_grade < 2:
+                continue
             if match.effective_grade < 2:
                 insufficient.append(f"{case.case_id}/{label.evidence_id}")
 
