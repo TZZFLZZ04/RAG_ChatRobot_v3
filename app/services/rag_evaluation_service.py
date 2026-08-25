@@ -18,12 +18,15 @@ from app.core.exceptions import EmptyJudgeResponseError, ServiceUnavailableError
 from app.core.tracing import traced_span
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
+from app.rag.abstention import score_abstention
 from app.rag.evidence_groups import evaluate_group_sufficiency
 from app.rag.judge_rubric import JUDGE_PROMPT_VERSION, build_judge_system_prompt
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
 from app.schemas.chat import RetrievedChunk
 from app.schemas.rag_eval import (
+    RagAbstentionMetricBundle,
+    RagAbstentionMetricSummary,
     RagAnswerMetricBundle,
     RagAnswerMetricSummary,
     RagEvaluationCase,
@@ -271,6 +274,16 @@ class RagEvaluationService:
                 reference_answer=case.reference_answer,
             )
 
+        # Scored for every case, not only unanswerable ones: refusing a question the corpus
+        # does answer is its own failure, and the two directions need separate counts.
+        abstention = score_abstention(answerable=case.answerable, answer=answer)
+        abstention_metrics = RagAbstentionMetricBundle(
+            outcome=abstention.outcome.value,
+            refused=abstention.refused,
+            answerable=case.answerable,
+            score=abstention.score,
+        )
+
         llm_judge_metrics, llm_judge_ms = self._resolve_llm_judge_metrics(
             case=case,
             answer=answer,
@@ -319,6 +332,7 @@ class RagEvaluationService:
             answer_source=answer_source,
             answer=answer,
             answer_metrics=answer_metrics,
+            abstention_metrics=abstention_metrics,
             llm_judge_metrics=llm_judge_metrics,
             latency_metrics=RagLatencyMetricBundle(
                 retrieval_ms=round(retrieval_ms, 3),
@@ -373,6 +387,9 @@ class RagEvaluationService:
             item.document_metrics for item in case_results if item.document_metrics is not None
         ]
         answer_metric_bundles = [item.answer_metrics for item in case_results if item.answer_metrics is not None]
+        abstention_metric_bundles = [
+            item.abstention_metrics for item in case_results if item.abstention_metrics is not None
+        ]
         source_metric_bundles = [item.source_metrics for item in case_results if item.source_metrics is not None]
         latency_metric_bundles = [item.latency_metrics for item in case_results if item.latency_metrics is not None]
         token_usage_bundles = [item.token_usage for item in case_results if item.token_usage is not None]
@@ -410,6 +427,11 @@ class RagEvaluationService:
             else None,
             source_metrics=self._aggregate_source_metric_summary(source_metric_bundles)
             if source_metric_bundles
+            else None,
+            abstention_metrics=self._aggregate_abstention_metric_summary(
+                abstention_metric_bundles
+            )
+            if abstention_metric_bundles
             else None,
             answer_metrics=self._aggregate_answer_metric_summary(answer_metric_bundles)
             if answer_metric_bundles
@@ -457,6 +479,32 @@ class RagEvaluationService:
                 6,
             ),
             ndcg_at_k=round(sum(item.ndcg_at_k for item in metric_bundles) / case_count, 6),
+        )
+
+    def _aggregate_abstention_metric_summary(
+        self,
+        metric_bundles: list[RagAbstentionMetricBundle],
+    ) -> RagAbstentionMetricSummary:
+        counts = {
+            "answered": 0,
+            "correct_refusal": 0,
+            "over_refusal": 0,
+            "hallucinated_answer": 0,
+            "no_answer": 0,
+        }
+        for item in metric_bundles:
+            if item.outcome in counts:
+                counts[item.outcome] += 1
+
+        # Cases with no answer are excluded from the denominator: a generation failure is
+        # neither a correct nor an incorrect abstention decision, and averaging it in either
+        # direction would let generation problems masquerade as refusal behaviour.
+        scored = [item.score for item in metric_bundles if item.score is not None]
+        return RagAbstentionMetricSummary(
+            case_count=len(metric_bundles),
+            abstention_accuracy=round(sum(scored) / len(scored), 6) if scored else None,
+            scored_case_count=len(scored),
+            **counts,
         )
 
     def _aggregate_evidence_metric_summary(

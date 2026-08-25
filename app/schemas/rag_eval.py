@@ -203,6 +203,32 @@ class RagAnswerMetricBundle(BaseModel):
     unsupported_statements: list[str] = Field(default_factory=list)
 
 
+class RagAbstentionMetricBundle(BaseModel):
+    """Whether the system declined exactly when it should have.
+
+    Outcomes stay separate instead of collapsing into one accuracy figure: over-refusal and
+    hallucinated-answer have opposite remedies, so a single number would hide which way the
+    system is failing.
+    """
+
+    outcome: str
+    refused: bool
+    answerable: bool
+    # None when no answer was produced: a generation failure is not a decision to decline.
+    score: float | None = None
+
+
+class RagAbstentionMetricSummary(BaseModel):
+    case_count: int
+    abstention_accuracy: float | None = None
+    scored_case_count: int = 0
+    answered: int = 0
+    correct_refusal: int = 0
+    over_refusal: int = 0
+    hallucinated_answer: int = 0
+    no_answer: int = 0
+
+
 class RagSourceMetricBundle(BaseModel):
     source_match: float
     source_hit_rate: float
@@ -259,6 +285,7 @@ class RagEvaluationCaseResult(BaseModel):
     answer_source: str | None = None
     answer: str | None = None
     answer_metrics: RagAnswerMetricBundle | None = None
+    abstention_metrics: RagAbstentionMetricBundle | None = None
     llm_judge_metrics: RagLlmJudgeMetricBundle | None = None
     latency_metrics: RagLatencyMetricBundle | None = None
     token_usage: RagTokenUsageBundle | None = None
@@ -382,6 +409,7 @@ class RagEvaluationSummary(BaseModel):
     document_metrics: RagMetricSummary | None = None
     source_metrics: RagSourceMetricSummary | None = None
     answer_metrics: RagAnswerMetricSummary | None = None
+    abstention_metrics: RagAbstentionMetricSummary | None = None
     llm_judge_metrics: RagLlmJudgeMetricSummary | None = None
     judge_provenance: RagJudgeProvenance | None = None
     latency_metrics: RagLatencyMetricSummary | None = None
