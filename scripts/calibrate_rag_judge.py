@@ -13,8 +13,10 @@ requires all criteria rather than most.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 from pathlib import Path
+import re
 import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +32,34 @@ from app.rag.judge_calibration import (  # noqa: E402
     run_planted_checks,
 )
 from app.rag.judge_rubric import JUDGE_PROMPT_VERSION  # noqa: E402
+
+
+def describe_quota_exhaustion(exc: Exception) -> str | None:
+    """Turn an exhausted-quota error into an actionable line, or None if unrelated.
+
+    A raw traceback buries the one fact that matters: waiting is the remedy, and for how
+    long. The reset timestamp is reported in local time because that is what a person
+    schedules against.
+    """
+    from app.services.rag_evaluation_service import RagEvaluationService
+
+    if not RagEvaluationService._is_exhausted_quota(exc):
+        return None
+
+    detail = f"{getattr(exc, 'body', '')} {exc}"
+    match = re.search(r"['\"]X-RateLimit-Reset['\"]\s*:\s*['\"]?(\d{10,13})", detail)
+    when = ""
+    if match:
+        raw = int(match.group(1))
+        seconds = raw / 1000 if raw > 10_000_000_000 else raw
+        reset_at = datetime.fromtimestamp(seconds).astimezone()
+        remaining_hours = (reset_at - datetime.now().astimezone()).total_seconds() / 3600
+        when = f" Quota resets at {reset_at.isoformat(timespec='seconds')} (~{remaining_hours:.1f}h)."
+    return (
+        "upstream quota is exhausted, which waiting inside a retry window cannot fix."
+        f"{when} Either wait for the reset, add credits, or point "
+        "RAG_EVAL_LLM_JUDGE_MODEL at a model that is not on the exhausted tier."
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -112,13 +142,28 @@ def main() -> int:
             variants.reverse()
 
         for kind, answer, human_score in variants:
-            metrics = service._run_llm_judge(
-                query=case["query"],
-                answer=answer,
-                retrieved_chunks=chunks,
-                expected_answer_contains=[],
-                reference_answer=case.get("reference_answer"),
-            )
+            retry_notes: list[str] = []
+            try:
+                metrics = service.judge_answer(
+                    query=case["query"],
+                    answer=answer,
+                    retrieved_chunks=chunks,
+                    reference_answer=case.get("reference_answer"),
+                    notes=retry_notes,
+                )
+            except Exception as exc:
+                quota_hint = describe_quota_exhaustion(exc)
+                if quota_hint is None:
+                    raise
+                # Partial calibration would be misleading: the §7.3 criteria are computed
+                # over the whole set, so stop rather than report a subset as a verdict.
+                print(
+                    f"Calibration stopped at {case_id}/{kind}: {quota_hint}",
+                    file=sys.stderr,
+                )
+                return 3
+            for note in retry_notes:
+                print(f"  retry: {case_id}/{kind}: {note}")
             score = float(metrics.overall_score)
             judge_scores.append(score)
             if human_score is None:

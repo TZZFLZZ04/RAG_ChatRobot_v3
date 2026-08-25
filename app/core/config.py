@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
     openai_embedding_model: str = "text-embedding-3-small"
+    # Wire format for embedding responses. langchain_openai defaults to base64, which some
+    # OpenAI-compatible relays reject outright; "float" is accepted everywhere. Set to an
+    # empty string to omit the parameter for relays that reject the field itself.
+    openai_embedding_encoding_format: str = "float"
+    openai_embedding_batch_size: int = Field(default=32, ge=1, le=2048)
     jwt_secret_key: str = "replace-this-secret-key"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expires_minutes: int = 60 * 24
@@ -89,6 +94,11 @@ class Settings(BaseSettings):
     rag_max_context_chars: int = 8000
     rag_eval_llm_judge_model: str | None = None
     rag_eval_llm_max_retries: int = Field(default=5, ge=0, le=20)
+    # The judge is often a much larger model than the answer model and may queue behind a
+    # relay, so it gets its own, longer budget. A single 60s limit for both left large
+    # free-tier judge models timing out before they could answer at all.
+    rag_eval_answer_timeout_seconds: int = Field(default=60, ge=5, le=1800)
+    rag_eval_judge_timeout_seconds: int = Field(default=300, ge=5, le=1800)
     rag_eval_llm_retry_base_seconds: float = Field(default=1.0, ge=0, le=300)
 
     upload_max_bytes: int = 10 * 1024 * 1024

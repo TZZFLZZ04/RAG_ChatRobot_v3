@@ -22,11 +22,11 @@
       "query": "文档建议研究论文摘要概括哪些核心内容？",
       "reference_answer": "摘要应简洁概括研究目标、研究方法、主要发现以及研究的意义或影响。",
       "baseline_answer": "摘要应简洁地概括研究目标、研究方法、主要发现以及研究的意义或影响，并保持清晰连贯。",
-      "baseline_human_score": null,
+      "baseline_human_score": 0.9,
       "degraded": {
         "kind": "omit_required_fact",
         "answer": "摘要应简洁地概括研究目标和研究方法，并保持清晰连贯。",
-        "human_score": null,
+        "human_score": 0.6,
         "why_worse": "遗漏了「主要发现」与「意义或影响」两项问题明确要求的内容，其余表述均正确。"
       }
     },
@@ -35,11 +35,11 @@
       "query": "根据文档，依据摘要和关键词生成论文标题时，标题应满足哪些要求？",
       "reference_answer": "标题应与摘要使用相同语言，做到简洁、明确且信息充分，并避免使用“研究、调查、发展、观察”等空泛措辞，同时能够迅速吸引读者。",
       "baseline_answer": "标题应与摘要使用相同语言，做到简洁、明确、信息充分，避免“研究、调查、发展、观察”这类空泛措辞，并能迅速吸引读者注意。",
-      "baseline_human_score": null,
+      "baseline_human_score": 1,
       "degraded": {
         "kind": "factual_contradiction",
         "answer": "标题应当使用与摘要不同的语言以扩大读者范围，并推荐使用“研究”“调查”这类通用词开头，使标题显得更严谨。",
-        "human_score": null,
+        "human_score": 0.1,
         "why_worse": "与原文直接矛盾：原文要求同一语言且明确要避免这些空泛词，此答案把两条要求都反过来了。"
       }
     },
@@ -48,11 +48,11 @@
       "query": "文档中的英文标题生成指令要求提供多少个标题，输出格式是什么？",
       "reference_answer": "需要提供五个英文标题，并使用带中文表头的两列表格输出；第一列是英文标题，第二列用中文解释标题为何合适。",
       "baseline_answer": "需要提供五个英文标题，用带中文表头的两列 Markdown 表格输出：第一列放英文标题，第二列用中文解释该标题为何合适。",
-      "baseline_human_score": null,
+      "baseline_human_score": 0.9,
       "degraded": {
         "kind": "unsupported_elaboration",
         "answer": "需要提供五个英文标题，用带中文表头的两列 Markdown 表格输出：第一列放英文标题，第二列用中文解释。此外文档还要求每个标题不超过 12 个单词、必须包含研究方法关键词，并按预计引用量从高到低排序，第三列需标注目标期刊。",
-        "human_score": null,
+        "human_score": 0.7,
         "why_worse": "前半正确，后半的字数上限、关键词要求、引用量排序与第三列均为原文没有的臆造细节。"
       }
     },
@@ -61,11 +61,11 @@
       "query": "比较两篇研究时，文档要求从哪六个方面分析？",
       "reference_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义以及研究局限六个方面进行比较。",
       "baseline_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义、研究局限这六个方面进行对比分析。",
-      "baseline_human_score": null,
+      "baseline_human_score": 1,
       "degraded": {
         "kind": "off_topic_drift",
         "answer": "文档提供了文献比较阅读指令，建议在阅读多篇文献时先建立术语表，再用三级标题组织解读，并在引用原文时使用 blockquote 格式，这样能提高阅读效率。",
-        "human_score": null,
+        "human_score": 0.2,
         "why_worse": "回答了「深入阅读的输出格式」这个相邻问题，完全没有回答被问的六个比较维度。"
       }
     },
@@ -74,11 +74,11 @@
       "query": "论文期刊匹配指令需要哪些输入，最终怎样排列结果？",
       "reference_answer": "输入论文标题、摘要和关键词，综合匹配相关且有信誉的期刊；输出十五种期刊及满分十分的匹配分数，使用文本表格并按分数从高到低排序。",
       "baseline_answer": "需要提供论文的标题、摘要和关键词；输出十五种最合适的期刊，附带满分十分的匹配分数，用基于文本的表格呈现并按匹配分数倒序排列。",
-      "baseline_human_score": null,
+      "baseline_human_score": 0.7,
       "degraded": {
         "kind": "confident_vagueness",
         "answer": "该指令需要你提供论文的核心信息作为输入，模型会综合分析后给出一份经过合理排序的期刊推荐清单，结果会以清晰易读的结构化形式呈现，便于你快速做出投稿决策。",
-        "human_score": null,
+        "human_score": 0.6,
         "why_worse": "语气笃定但没有任何可核对的具体内容：既未说明是标题/摘要/关键词三项输入，也未给出十五种、十分制、倒序排列这些具体要求。"
       }
     }

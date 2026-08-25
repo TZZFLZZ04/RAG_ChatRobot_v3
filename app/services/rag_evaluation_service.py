@@ -11,6 +11,7 @@ from typing import Any, Callable, Iterable, Literal, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+from openai import APIConnectionError, APITimeoutError
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
@@ -929,17 +930,25 @@ class RagEvaluationService:
         operation_name: str,
         notes: list[str],
     ) -> T:
+        """Retry an upstream call while the failure is transient.
+
+        Covers rate limits, timeouts, connection drops and gateway errors — all of which
+        mean the request produced no result, so retrying invents nothing. Deterministic
+        rejections such as 400 are raised immediately: retrying them only burns quota. A
+        failure that persists past the retry budget is raised, never swallowed.
+        """
         max_retries = max(int(getattr(self.settings, "rag_eval_llm_max_retries", 5)), 0)
         base_seconds = max(float(getattr(self.settings, "rag_eval_llm_retry_base_seconds", 1.0)), 0.0)
         for retry_index in range(max_retries + 1):
             try:
                 return operation()
             except Exception as exc:
-                if not self._is_rate_limit_error(exc) or retry_index >= max_retries:
+                kind = self._transient_failure_kind(exc)
+                if kind is None or retry_index >= max_retries:
                     raise
                 delay_seconds = base_seconds * (2**retry_index)
                 notes.append(
-                    f"{operation_name} failed with HTTP 429; retry "
+                    f"{operation_name} failed with {kind}; retry "
                     f"{retry_index + 1}/{max_retries} in {delay_seconds:g}s."
                 )
                 if delay_seconds:
@@ -947,15 +956,129 @@ class RagEvaluationService:
         raise RuntimeError(f"{operation_name} retry loop ended unexpectedly.")
 
     @staticmethod
-    def _is_rate_limit_error(exc: Exception) -> bool:
-        if getattr(exc, "status_code", None) == 429:
-            return True
+    def _status_code_of(exc: Exception) -> int | None:
+        """Find the upstream status code, wherever the client happened to put it.
+
+        Relays frequently answer HTTP 200 with the real error inside the response body; in
+        that case langchain_openai raises a bare exception carrying the payload dict, so
+        there is no status_code attribute and the code has to be read from the payload.
+        """
+        code = getattr(exc, "status_code", None)
+        if isinstance(code, int):
+            return code
         response = getattr(exc, "response", None)
-        if getattr(response, "status_code", None) == 429:
+        response_code = getattr(response, "status_code", None)
+        if isinstance(response_code, int):
+            return response_code
+
+        for argument in getattr(exc, "args", ()):
+            if isinstance(argument, dict):
+                payload_code = argument.get("code") or argument.get("status_code")
+                if isinstance(payload_code, int):
+                    return payload_code
+                if isinstance(payload_code, str) and payload_code.isdigit():
+                    return int(payload_code)
+        return None
+
+    @staticmethod
+    def _upstream_message_of(exc: Exception) -> str:
+        """Extract the human-readable upstream message from a payload or the exception."""
+        for argument in getattr(exc, "args", ()):
+            if isinstance(argument, dict):
+                message = argument.get("message")
+                if isinstance(message, str):
+                    return message.lower()
+        return str(exc).lower()
+
+    @classmethod
+    def _is_exhausted_quota(cls, exc: Exception) -> bool:
+        """Distinguish an exhausted long-window quota from a short-window rate limit.
+
+        A per-minute limit recovers inside a retry window; a daily quota with nothing left
+        does not. Retrying the latter only spends the retry budget to arrive at the same
+        failure with its cause buried, so it must fail immediately instead.
+        """
+        haystack = f"{cls._upstream_message_of(exc)} {exc}".lower()
+        body = getattr(exc, "body", None)
+        if isinstance(body, dict):
+            haystack = f"{haystack} {body}".lower()
+
+        if "per-day" in haystack or "per day" in haystack or "daily" in haystack:
             return True
-        message = str(exc).lower()
-        return "429" in message and (
-            "rate limit" in message or "too many requests" in message
+        if "insufficient" in haystack and "credit" in haystack:
+            return True
+        if "purchase credits" in haystack or "add credits" in haystack:
+            return True
+        if "quota exceeded" in haystack or "quota exhausted" in haystack:
+            return True
+        # An explicit "nothing remaining" signal, whatever the window.
+        return "'x-ratelimit-remaining': '0'" in haystack
+
+    @classmethod
+    def _transient_failure_kind(cls, exc: Exception) -> str | None:
+        """Name the transient failure, or None when the error should not be retried."""
+        status_code = cls._status_code_of(exc)
+        if status_code == 429:
+            # Quota exhaustion is a 429 that waiting cannot fix within a retry window.
+            return None if cls._is_exhausted_quota(exc) else "HTTP 429"
+        # 5xx from a relay is upstream congestion, not a malformed request.
+        if status_code is not None and 500 <= status_code < 600:
+            return f"HTTP {status_code}"
+        if status_code is not None and 400 <= status_code < 500:
+            return None
+
+        if isinstance(exc, APITimeoutError):
+            return "a timeout"
+        if isinstance(exc, APIConnectionError):
+            return "a connection error"
+
+        message = cls._upstream_message_of(exc)
+        if "rate limit" in message or "too many requests" in message:
+            return None if cls._is_exhausted_quota(exc) else "HTTP 429"
+        if "timed out" in message or "timeout" in message:
+            return "a timeout"
+        # Congestion wording from a relay that sent no usable status code. Matched on
+        # explicit phrases only: keying on the exception type would retry unrelated
+        # failures such as a malformed judge response.
+        if any(
+            phrase in message
+            for phrase in (
+                "temporarily overloaded",
+                "overloaded",
+                "service unavailable",
+                "try again later",
+                "capacity",
+                "upstream error",
+            )
+        ):
+            return "an upstream overload"
+        return None
+
+    def judge_answer(
+        self,
+        *,
+        query: str,
+        answer: str,
+        retrieved_chunks: list[RetrievedChunk],
+        reference_answer: str | None = None,
+        expected_answer_contains: list[str] | None = None,
+        notes: list[str] | None = None,
+    ) -> RagLlmJudgeMetricBundle:
+        """Judge one answer, with the same retry policy the dataset path uses.
+
+        Public so callers such as calibration do not have to reach into the private
+        implementation and thereby lose retry handling.
+        """
+        return self._run_with_rate_limit_retry(
+            operation=lambda: self._run_llm_judge(
+                query=query,
+                answer=answer,
+                retrieved_chunks=retrieved_chunks,
+                expected_answer_contains=expected_answer_contains or [],
+                reference_answer=reference_answer,
+            ),
+            operation_name="LLM judge",
+            notes=notes if notes is not None else [],
         )
 
     def _generate_answer(
@@ -1056,7 +1179,8 @@ class RagEvaluationService:
                 api_key=self.settings.openai_api_key,
                 base_url=self.settings.openai_base_url,
                 temperature=0,
-                timeout=60,
+                timeout=getattr(self.settings, "rag_eval_answer_timeout_seconds", 60) or 60,
+                # Retries are handled by _run_with_rate_limit_retry so the notes record them.
                 max_retries=0,
             )
         return self._answer_llm
@@ -1104,7 +1228,7 @@ class RagEvaluationService:
                 api_key=self.settings.openai_api_key,
                 base_url=self.settings.openai_base_url,
                 temperature=0,
-                timeout=60,
+                timeout=getattr(self.settings, "rag_eval_judge_timeout_seconds", 300) or 300,
                 max_retries=0,
             )
         return self._judge_llm
