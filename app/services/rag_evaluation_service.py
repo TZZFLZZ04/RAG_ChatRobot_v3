@@ -22,6 +22,7 @@ from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
 from app.rag.abstention import score_abstention
 from app.rag.evidence_groups import evaluate_group_sufficiency
 from app.rag.facts import score_fact_completeness
+from app.rag.gold_context import build_gold_evidence_context
 from app.rag.judge_rubric import JUDGE_PROMPT_VERSION, build_judge_system_prompt
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
@@ -56,11 +57,20 @@ from app.schemas.rag_eval import (
 from app.services.retrieval_service import RetrievalService
 
 T = TypeVar("T")
-AnswerMode = Literal["off", "auto", "dataset", "generate"]
+# gold_evidence is a diagnostic mode: it answers from the labelled evidence instead of
+# from retrieval, which is the only way to attribute a low completeness to retrieval or
+# to generation (§5.3). Never valid on a serving path.
+AnswerMode = Literal["off", "auto", "dataset", "generate", "gold_evidence"]
 JudgeMode = Literal["off", "auto", "require"]
 
 _SENTENCE_SPLIT_PATTERN = re.compile(r"[。！？!?；;\n]+")
 _JSON_BLOCK_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
+# Fragments made only of markdown punctuation carry no claim that could be grounded.
+_MARKDOWN_ONLY_PATTERN = re.compile(r"[\s*#>_\-=`~|\[\]().]+")
+# Applied to a CJK bigram bag-of-words support score. Deliberately named rather than
+# inlined: §5.4 requires a threshold to record how it was calibrated, and this one has
+# no calibration behind it, so it must not be used as an acceptance gate.
+DEFAULT_GROUNDEDNESS_THRESHOLD = 0.35
 
 
 def _utc_now() -> str:
@@ -957,14 +967,33 @@ class RagEvaluationService:
             notes.append("answer_mode=dataset but candidate_answer is missing, so answer scoring was skipped.")
             return None, None, None, None, None
 
-        if answer_mode in {"auto", "generate"}:
+        if answer_mode == "gold_evidence" and not case.relevant_evidence:
+            notes.append(
+                "answer_mode=gold_evidence but the case has no evidence labels, so answer "
+                "scoring was skipped."
+            )
+            return None, None, None, None, None
+
+        if answer_mode in {"auto", "generate", "gold_evidence"}:
             try:
                 tracing_enabled = bool(
                     getattr(self.settings, "observability_tracing_enabled", False)
                 )
                 context_started_at = perf_counter()
                 with traced_span("context_build", enabled=tracing_enabled):
-                    context = self._build_context(retrieved_chunks)
+                    if answer_mode == "gold_evidence":
+                        # Diagnostic path: answer from the labelled evidence so a low
+                        # completeness can be attributed to retrieval or to generation (§5.3).
+                        gold = build_gold_evidence_context(case.relevant_evidence)
+                        if not gold.context:
+                            notes.append(
+                                "answer_mode=gold_evidence found no grade-2 evidence, so "
+                                "answer scoring was skipped."
+                            )
+                            return None, None, None, None, None
+                        context = gold.context
+                    else:
+                        context = self._build_context(retrieved_chunks)
                 context_build_ms = (perf_counter() - context_started_at) * 1000
 
                 started_at = perf_counter()
@@ -1626,6 +1655,15 @@ class RagEvaluationService:
         if not retrieved_chunks:
             return 0.0, 0.0, sentences[:5]
 
+        threshold = float(
+            getattr(
+                self.settings,
+                "rag_eval_groundedness_threshold",
+                DEFAULT_GROUNDEDNESS_THRESHOLD,
+            )
+            if self.settings is not None
+            else DEFAULT_GROUNDEDNESS_THRESHOLD
+        )
         support_scores: list[float] = []
         unsupported_statements: list[str] = []
 
@@ -1639,19 +1677,35 @@ class RagEvaluationService:
                 for chunk in retrieved_chunks
             )
             support_scores.append(sentence_support)
-            if sentence_support < 0.35:
+            if sentence_support < threshold:
                 unsupported_statements.append(sentence)
 
         groundedness_score = sum(support_scores) / len(support_scores)
-        grounded_sentence_ratio = sum(1 for score in support_scores if score >= 0.35) / len(support_scores)
+        grounded_sentence_ratio = sum(
+            1 for score in support_scores if score >= threshold
+        ) / len(support_scores)
         return groundedness_score, grounded_sentence_ratio, unsupported_statements
 
     def _split_answer_sentences(self, answer: str) -> list[str]:
-        return [
-            sentence.strip()
-            for sentence in _SENTENCE_SPLIT_PATTERN.split(answer)
-            if sentence and sentence.strip()
-        ]
+        """Split into sentences, discarding fragments that are only markdown markers.
+
+        A line of `**` or `---` was previously counted as a sentence, became an "unsupported
+        statement", and inflated the denominator of grounded_sentence_ratio — a 2-fragment
+        answer where one fragment was `**` scored 0.5 on formatting alone.
+        """
+        sentences: list[str] = []
+        for sentence in _SENTENCE_SPLIT_PATTERN.split(answer):
+            if not sentence:
+                continue
+            stripped = sentence.strip()
+            if not stripped:
+                continue
+            # Marker-only fragments carry no claim to be grounded. A sentence that merely
+            # starts with a marker is kept.
+            if not _MARKDOWN_ONLY_PATTERN.sub("", stripped):
+                continue
+            sentences.append(stripped)
+        return sentences
 
     def _compute_reference_similarity(self, *, answer: str, reference_answer: str) -> float:
         answer_terms = set(extract_search_terms(answer))

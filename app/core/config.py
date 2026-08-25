@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     # to that provider's account. Both fall back to the shared OPENAI_* values when unset.
     rag_eval_llm_judge_base_url: str | None = None
     rag_eval_llm_judge_api_key: str | None = None
+    # Applied to a CJK bigram bag-of-words support score. UNCALIBRATED: no standardisation
+    # procedure exists behind this number, so per §5.4 it must not be used as an
+    # acceptance gate until one does. Named here so that is visible rather than buried.
+    rag_eval_groundedness_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     rag_eval_llm_max_retries: int = Field(default=5, ge=0, le=20)
     # The judge is often a much larger model than the answer model and may queue behind a
     # relay, so it gets its own, longer budget. A single 60s limit for both left large

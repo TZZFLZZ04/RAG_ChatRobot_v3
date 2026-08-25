@@ -59,7 +59,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--answer-mode",
-        choices=["off", "auto", "dataset", "generate"],
+        choices=["off", "auto", "dataset", "generate", "gold_evidence"],
         default="auto",
         help="Answer evaluation mode: off, auto, dataset, or generate.",
     )
