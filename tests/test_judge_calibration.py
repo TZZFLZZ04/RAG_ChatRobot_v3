@@ -87,6 +87,37 @@ def test_planted_degradation_ranked_above_baseline_blocks_calibration() -> None:
     assert any("planted" in reason for reason in verdict.blocking_reasons)
 
 
+def test_extra_variant_kinds_do_not_substitute_for_a_missing_degradation_kind() -> None:
+    """Counting kinds is not enough: the five required kinds must each be present.
+
+    Adding partially_complete variants raises the kind count, which would let a missing
+    degradation kind slip through a count-only check.
+    """
+    kinds = list(ALL_KINDS[:4]) + ["partially_complete", "partially_complete"]
+    planted = run_planted_checks(
+        baselines={f"case-{i}": 0.8 for i in range(len(kinds))},
+        degraded=[(f"case-{i}", kind, 0.4) for i, kind in enumerate(kinds)],
+    )
+
+    verdict = build_verdict(judge_scores=[0.9, 0.7, 0.5, 0.3, 0.1, 0.8], planted=planted)
+
+    assert len(planted.kinds_covered) >= 5
+    assert verdict.usable_for_gating is False
+    assert any("missing" in reason for reason in verdict.blocking_reasons)
+
+
+def test_partial_variants_alongside_all_degradation_kinds_are_accepted() -> None:
+    kinds = list(ALL_KINDS) + ["partially_complete"]
+    planted = run_planted_checks(
+        baselines={f"case-{i}": 0.9 for i in range(len(kinds))},
+        degraded=[(f"case-{i}", kind, 0.4) for i, kind in enumerate(kinds)],
+    )
+
+    verdict = build_verdict(judge_scores=[0.95, 0.8, 0.7, 0.5, 0.3, 0.1], planted=planted)
+
+    assert verdict.usable_for_gating is True
+
+
 def test_fewer_than_five_degradation_kinds_blocks_calibration() -> None:
     planted = run_planted_checks(
         baselines={"case-0": 0.8, "case-1": 0.8},

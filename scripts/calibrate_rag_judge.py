@@ -138,6 +138,17 @@ def main() -> int:
                 case["degraded"].get("human_score"),
             ),
         ]
+        # A partially-correct answer populates the middle of the distribution, so the
+        # single-value-share criterion measures the judge rather than a bimodal set.
+        partial = case.get("partial")
+        if partial and partial.get("answer"):
+            variants.append(
+                (
+                    partial.get("kind", "partially_complete"),
+                    partial["answer"],
+                    partial.get("human_score"),
+                )
+            )
         if not baseline_first:
             variants.reverse()
 

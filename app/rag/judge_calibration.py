@@ -233,7 +233,9 @@ class CalibrationVerdict:
             return False
         if not self.planted.all_ranked_correctly:
             return False
-        if len(self.planted.kinds_covered) < 5:
+        # Each required kind must be present by name. Counting kinds would let an extra
+        # variant type (e.g. partially_complete) stand in for a missing degradation kind.
+        if not set(DEGRADATION_KINDS) <= self.planted.kinds_covered:
             return False
         if self.agreement is not None and not self.agreement.meets_thresholds:
             return False
@@ -259,9 +261,10 @@ class CalibrationVerdict:
         elif not self.planted.all_ranked_correctly:
             failed = ", ".join(f"{c.case_id}/{c.kind}" for c in self.planted.failures)
             reasons.append(f"planted degradations not ranked below baseline: {failed}")
-        if self.planted.total and len(self.planted.kinds_covered) < 5:
+        if self.planted.total:
             missing = sorted(set(DEGRADATION_KINDS) - self.planted.kinds_covered)
-            reasons.append(f"fewer than 5 degradation kinds covered; missing {missing}")
+            if missing:
+                reasons.append(f"required degradation kinds missing: {missing}")
         if self.agreement is not None:
             if self.agreement.agreement_rate is None:
                 reasons.append("human agreement could not be computed")

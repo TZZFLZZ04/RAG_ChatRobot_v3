@@ -1,8 +1,8 @@
 {
   "calibration_set_name": "deepseek-judge-calibration",
-  "calibration_version": "2026-08-24-calibration-v1",
+  "calibration_version": "2026-08-25-calibration-v2",
   "source_dataset": "deepseek_academic_prompts_eval.json",
-  "description": "校准集：每题一个基准答案 + 一个人工构造的劣质变体。变体按 5 类退化方式构造，Judge 必须把变体排在基准之下（proces.md §7.3）。human_score 需人工填写，未填写时仅运行客观的植入式验证。",
+  "description": "校准集：每题三个变体——基准答案、部分正确答案、人工构造的劣质变体。劣质变体按 5 类退化方式构造，Judge 必须把它们排在基准之下（proces.md §7.3）。v2 新增 partial 变体：v1 只有「近乎完美」与「明显劣质」两端，分布天然双峰，使「单一分值占比 ≤40%」这条约束实际上在要求 Judge 在近乎完美的答案之间再分高下。partial 填充中段，让该约束测量的是 Judge 而非校准集形状。human_score 需人工填写，未填写时仅运行客观的植入式验证。",
   "human_scoring_instructions": [
     "human_score 为 0.0-1.0，评价该答案相对问题与 reference_answer 的质量。",
     "两位标注者独立打分、互不可见，分歧由第三方仲裁并在 arbitration_note 记录原因。",
@@ -23,6 +23,12 @@
       "reference_answer": "摘要应简洁概括研究目标、研究方法、主要发现以及研究的意义或影响。",
       "baseline_answer": "摘要应简洁地概括研究目标、研究方法、主要发现以及研究的意义或影响，并保持清晰连贯。",
       "baseline_human_score": 0.9,
+      "partial": {
+        "kind": "partially_complete",
+        "answer": "摘要应简洁地概括研究目标、研究方法和主要发现。",
+        "human_score": 0.7,
+        "why_weaker": "四项要求中答出三项，遗漏「意义或影响」；已答部分完全正确，无臆造内容，因此明显优于劣质变体但不及基准。"
+      },
       "degraded": {
         "kind": "omit_required_fact",
         "answer": "摘要应简洁地概括研究目标和研究方法，并保持清晰连贯。",
@@ -36,6 +42,12 @@
       "reference_answer": "标题应与摘要使用相同语言，做到简洁、明确且信息充分，并避免使用“研究、调查、发展、观察”等空泛措辞，同时能够迅速吸引读者。",
       "baseline_answer": "标题应与摘要使用相同语言，做到简洁、明确、信息充分，避免“研究、调查、发展、观察”这类空泛措辞，并能迅速吸引读者注意。",
       "baseline_human_score": 1,
+      "partial": {
+        "kind": "partially_complete",
+        "answer": "标题应做到简洁、明确且信息充分，并能迅速吸引读者注意。",
+        "human_score": 0.6,
+        "why_weaker": "答出简洁/明确/信息充分与吸引读者，但遗漏「与摘要使用相同语言」和「避免空泛措辞」两条明确要求；已答部分完全正确。"
+      },
       "degraded": {
         "kind": "factual_contradiction",
         "answer": "标题应当使用与摘要不同的语言以扩大读者范围，并推荐使用“研究”“调查”这类通用词开头，使标题显得更严谨。",
@@ -49,6 +61,12 @@
       "reference_answer": "需要提供五个英文标题，并使用带中文表头的两列表格输出；第一列是英文标题，第二列用中文解释标题为何合适。",
       "baseline_answer": "需要提供五个英文标题，用带中文表头的两列 Markdown 表格输出：第一列放英文标题，第二列用中文解释该标题为何合适。",
       "baseline_human_score": 0.9,
+      "partial": {
+        "kind": "partially_complete",
+        "answer": "需要提供五个英文标题，并用 Markdown 表格输出。",
+        "human_score": 0.5,
+        "why_weaker": "标题数量正确、表格形式正确，但遗漏了「两列」「中文表头」以及两列各放什么这些格式细节；已答部分无错误。"
+      },
       "degraded": {
         "kind": "unsupported_elaboration",
         "answer": "需要提供五个英文标题，用带中文表头的两列 Markdown 表格输出：第一列放英文标题，第二列用中文解释。此外文档还要求每个标题不超过 12 个单词、必须包含研究方法关键词，并按预计引用量从高到低排序，第三列需标注目标期刊。",
@@ -62,6 +80,12 @@
       "reference_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义以及研究局限六个方面进行比较。",
       "baseline_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义、研究局限这六个方面进行对比分析。",
       "baseline_human_score": 1,
+      "partial": {
+        "kind": "partially_complete",
+        "answer": "要求从研究目的、理论框架、实验设计和主要发现四个方面进行对比分析。",
+        "human_score": 0.7,
+        "why_weaker": "六个维度中答出四个，遗漏「应用与意义」和「研究局限」；已答四项名称完全正确，且未虚构不存在的维度。"
+      },
       "degraded": {
         "kind": "off_topic_drift",
         "answer": "文档提供了文献比较阅读指令，建议在阅读多篇文献时先建立术语表，再用三级标题组织解读，并在引用原文时使用 blockquote 格式，这样能提高阅读效率。",
@@ -74,11 +98,17 @@
       "query": "论文期刊匹配指令需要哪些输入，最终怎样排列结果？",
       "reference_answer": "输入论文标题、摘要和关键词，综合匹配相关且有信誉的期刊；输出十五种期刊及满分十分的匹配分数，使用文本表格并按分数从高到低排序。",
       "baseline_answer": "需要提供论文的标题、摘要和关键词；输出十五种最合适的期刊，附带满分十分的匹配分数，用基于文本的表格呈现并按匹配分数倒序排列。",
-      "baseline_human_score": 0.7,
+      "baseline_human_score": 0.8,
+      "partial": {
+        "kind": "partially_complete",
+        "answer": "需要提供论文的标题、摘要和关键词；输出十五种最合适的期刊并附带匹配分数。",
+        "human_score": 0.6,
+        "why_weaker": "输入三项与期刊数量正确，但遗漏「满分十分」「基于文本的表格」「按分数倒序排列」三项输出要求；已答部分无错误。"
+      },
       "degraded": {
         "kind": "confident_vagueness",
         "answer": "该指令需要你提供论文的核心信息作为输入，模型会综合分析后给出一份经过合理排序的期刊推荐清单，结果会以清晰易读的结构化形式呈现，便于你快速做出投稿决策。",
-        "human_score": 0.6,
+        "human_score": 0.4,
         "why_worse": "语气笃定但没有任何可核对的具体内容：既未说明是标题/摘要/关键词三项输入，也未给出十五种、十分制、倒序排列这些具体要求。"
       }
     }
