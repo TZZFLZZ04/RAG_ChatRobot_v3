@@ -157,6 +157,11 @@ class RagJudgeProvenance(BaseModel):
 
     answer_model: str | None = None
     judge_model: str | None = None
+    # Endpoints are recorded because the same model name on two providers is two different
+    # deployments, and because billing follows the endpoint.
+    answer_base_url: str | None = None
+    judge_base_url: str | None = None
+    providers_are_independent: bool | None = None
     judge_prompt_version: str | None = None
     # True/False when both model names are known; None for an injected evaluator, whose
     # independence cannot be verified from here.

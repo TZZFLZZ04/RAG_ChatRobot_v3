@@ -14,7 +14,7 @@ from langchain_openai import ChatOpenAI
 from openai import APIConnectionError, APITimeoutError
 
 from app.core.config import Settings
-from app.core.exceptions import ServiceUnavailableError
+from app.core.exceptions import EmptyJudgeResponseError, ServiceUnavailableError
 from app.core.tracing import traced_span
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
@@ -1017,6 +1017,11 @@ class RagEvaluationService:
     @classmethod
     def _transient_failure_kind(cls, exc: Exception) -> str | None:
         """Name the transient failure, or None when the error should not be retried."""
+        # An empty body means the model produced nothing, which is indistinguishable from a
+        # dropped response. Checked before status codes because it carries none.
+        if isinstance(exc, EmptyJudgeResponseError):
+            return "an empty response"
+
         status_code = cls._status_code_of(exc)
         if status_code == 429:
             # Quota exhaustion is a 429 that waiting cannot fix within a retry window.
@@ -1199,10 +1204,38 @@ class RagEvaluationService:
                 message="Settings are required for LLM judge evaluation.",
             )
         if self._judge_llm is None:
-            if not self.settings.openai_api_key:
+            judge_base_url = (
+                getattr(self.settings, "rag_eval_llm_judge_base_url", None)
+                or self.settings.openai_base_url
+            )
+            explicit_judge_key = getattr(self.settings, "rag_eval_llm_judge_api_key", None)
+            on_answer_endpoint = self._normalize_model_name(
+                judge_base_url
+            ) == self._normalize_model_name(self.settings.openai_base_url)
+            # The shared key may only be reused while the judge talks to the same provider.
+            # Reusing it against a different endpoint would send one provider's credential
+            # to another — a failed request at best, the wrong account billed at worst.
+            judge_api_key = explicit_judge_key or (
+                self.settings.openai_api_key if on_answer_endpoint else None
+            )
+            if not judge_api_key:
+                if not on_answer_endpoint:
+                    raise ServiceUnavailableError(
+                        code="RAG_EVAL_JUDGE_API_KEY_MISSING",
+                        message=(
+                            f"RAG_EVAL_LLM_JUDGE_BASE_URL is set to '{judge_base_url}', which "
+                            "differs from OPENAI_BASE_URL, so RAG_EVAL_LLM_JUDGE_API_KEY must "
+                            "be set for that provider. The answer provider's key is not "
+                            "reused across endpoints."
+                        ),
+                    )
                 raise ServiceUnavailableError(
-                    code="OPENAI_API_KEY_MISSING",
-                    message="OPENAI_API_KEY is required for LLM judge evaluation.",
+                    code="RAG_EVAL_JUDGE_API_KEY_MISSING",
+                    message=(
+                        "An API key is required for LLM judge evaluation. Set "
+                        "RAG_EVAL_LLM_JUDGE_API_KEY, or OPENAI_API_KEY to reuse the answer "
+                        "provider."
+                    ),
                 )
             model_name = self.settings.rag_eval_llm_judge_model
             if not model_name:
@@ -1213,20 +1246,27 @@ class RagEvaluationService:
                         "OPENAI_MODEL. Without it the answer model would grade itself."
                     ),
                 )
-            if self._normalize_model_name(model_name) == self._normalize_model_name(
+            same_model = self._normalize_model_name(model_name) == self._normalize_model_name(
                 self.settings.openai_model
-            ):
+            )
+            same_provider = self._normalize_model_name(judge_base_url) == self._normalize_model_name(
+                self.settings.openai_base_url
+            )
+            # Same name on a different provider is a different deployment, so only the
+            # same-name-and-same-endpoint combination is self-evaluation.
+            if same_model and same_provider:
                 raise ServiceUnavailableError(
                     code="RAG_EVAL_JUDGE_MODEL_NOT_INDEPENDENT",
                     message=(
-                        f"RAG_EVAL_LLM_JUDGE_MODEL '{model_name}' matches OPENAI_MODEL; "
-                        "the judge must be a different model."
+                        f"RAG_EVAL_LLM_JUDGE_MODEL '{model_name}' matches OPENAI_MODEL on the "
+                        "same endpoint; the judge must be a different model, or the same model "
+                        "on a different provider via RAG_EVAL_LLM_JUDGE_BASE_URL."
                     ),
                 )
             self._judge_llm = ChatOpenAI(
                 model=model_name,
-                api_key=self.settings.openai_api_key,
-                base_url=self.settings.openai_base_url,
+                api_key=judge_api_key,
+                base_url=judge_base_url,
                 temperature=0,
                 timeout=getattr(self.settings, "rag_eval_judge_timeout_seconds", 300) or 300,
                 max_retries=0,
@@ -1241,11 +1281,14 @@ class RagEvaluationService:
         """Record who answered, who judged, and under which rubric."""
         answer_model = getattr(self.settings, "openai_model", None) if self.settings else None
 
+        answer_base_url = getattr(self.settings, "openai_base_url", None) if self.settings else None
+
         if self.llm_judge_evaluator is not None:
             # An injected evaluator is the caller's own; independence is not observable here.
             return RagJudgeProvenance(
                 answer_model=answer_model,
                 judge_model="custom-evaluator",
+                answer_base_url=answer_base_url,
                 judge_prompt_version=None,
                 models_are_independent=None,
                 evaluated_at=evaluated_at,
@@ -1254,14 +1297,27 @@ class RagEvaluationService:
         judge_model = (
             getattr(self.settings, "rag_eval_llm_judge_model", None) if self.settings else None
         )
+        judge_base_url = (
+            getattr(self.settings, "rag_eval_llm_judge_base_url", None) if self.settings else None
+        ) or answer_base_url
+
         independent = None
         if judge_model and answer_model:
             independent = self._normalize_model_name(judge_model) != self._normalize_model_name(
                 answer_model
             )
+        providers_independent = None
+        if judge_base_url and answer_base_url:
+            providers_independent = self._normalize_model_name(
+                judge_base_url
+            ) != self._normalize_model_name(answer_base_url)
+
         return RagJudgeProvenance(
             answer_model=answer_model,
             judge_model=judge_model,
+            answer_base_url=answer_base_url,
+            judge_base_url=judge_base_url,
+            providers_are_independent=providers_independent,
             judge_prompt_version=JUDGE_PROMPT_VERSION,
             models_are_independent=independent,
             evaluated_at=evaluated_at,
@@ -1456,6 +1512,11 @@ class RagEvaluationService:
 
     def _parse_llm_judge_response(self, raw_content: str) -> dict[str, Any]:
         content = raw_content.strip()
+        if not content:
+            raise EmptyJudgeResponseError(
+                "LLM judge returned an empty response (no content produced)."
+            )
+
         if content.startswith("```"):
             content = content.strip("`")
             if content.startswith("json"):
@@ -1464,10 +1525,48 @@ class RagEvaluationService:
         try:
             return json.loads(content)
         except json.JSONDecodeError:
-            match = _JSON_BLOCK_PATTERN.search(content)
-            if not match:
-                raise ValueError("LLM judge did not return valid JSON.")
-            return json.loads(match.group(0))
+            pass
+
+        # Brace-matched scan rather than a greedy regex: the response may contain an array
+        # or prose before the object, and a greedy match would swallow trailing commentary.
+        for candidate in self._iter_json_object_candidates(content):
+            try:
+                return json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+
+        # The raw text is included because a message that only says "not valid JSON" leaves
+        # the next occurrence undiagnosable; truncated so a log line stays readable.
+        excerpt = content if len(content) <= 800 else f"{content[:800]}... [truncated]"
+        raise ValueError(f"LLM judge did not return valid JSON. Raw response: {excerpt}")
+
+    @staticmethod
+    def _iter_json_object_candidates(content: str):
+        """Yield brace-balanced substrings, longest first, ignoring braces inside strings."""
+        starts = [index for index, char in enumerate(content) if char == "{"]
+        for start in starts:
+            depth = 0
+            in_string = False
+            escaped = False
+            for index in range(start, len(content)):
+                char = content[index]
+                if in_string:
+                    if escaped:
+                        escaped = False
+                    elif char == "\\":
+                        escaped = True
+                    elif char == '"':
+                        in_string = False
+                    continue
+                if char == '"':
+                    in_string = True
+                elif char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+                    if depth == 0:
+                        yield content[start : index + 1]
+                        break
 
     def _resolve_optional_override(
         self,

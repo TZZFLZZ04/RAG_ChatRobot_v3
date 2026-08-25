@@ -93,6 +93,11 @@ class Settings(BaseSettings):
     rag_query_rewrite_min_self_contained_chars: int = 12
     rag_max_context_chars: int = 8000
     rag_eval_llm_judge_model: str | None = None
+    # The judge may live on a different provider entirely (§7.1). Without its own endpoint
+    # and key it is stuck on the answer model's provider, which also means judge runs bill
+    # to that provider's account. Both fall back to the shared OPENAI_* values when unset.
+    rag_eval_llm_judge_base_url: str | None = None
+    rag_eval_llm_judge_api_key: str | None = None
     rag_eval_llm_max_retries: int = Field(default=5, ge=0, le=20)
     # The judge is often a much larger model than the answer model and may queue behind a
     # relay, so it gets its own, longer budget. A single 60s limit for both left large
