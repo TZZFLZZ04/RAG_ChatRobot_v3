@@ -36,7 +36,43 @@
         "evidence_pages": [
           1
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "preset-first",
+          "description": "润色/语法/降重前应先做角色预设",
+          "anchors": [
+            "角色预设"
+          ],
+          "alternatives": {
+            "角色预设": [
+              "设定学术身份",
+              "设定身份",
+              "预设角色"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "role-preset-reason"
+          ]
+        },
+        {
+          "fact_id": "raises-quality",
+          "description": "预设后回答质量与语法准确性提升",
+          "anchors": [
+            "质量"
+          ],
+          "alternatives": {
+            "质量": [
+              "品质"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "role-preset-reason"
+          ]
+        }
+      ]
     },
     {
       "case_id": "reviewer-expert-output",
@@ -70,7 +106,54 @@
         "evidence_pages": [
           2
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "not-whole-text",
+          "description": "不要全文修改",
+          "anchors": [
+            "全文修改"
+          ],
+          "alternatives": {
+            "全文修改": [
+              "修改全文",
+              "全文修改"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "reviewer-output-rule"
+          ]
+        },
+        {
+          "fact_id": "point-one-by-one",
+          "description": "逐一指出需修改之处",
+          "anchors": [
+            "一一指出"
+          ],
+          "alternatives": {
+            "一一指出": [
+              "逐一指出"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "reviewer-output-rule"
+          ]
+        },
+        {
+          "fact_id": "give-suggestions",
+          "description": "给出修改意见与推荐内容",
+          "anchors": [
+            "修改意见"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "reviewer-output-rule"
+          ]
+        }
+      ]
     },
     {
       "case_id": "paper-title-requirements",
@@ -104,7 +187,51 @@
         "evidence_pages": [
           4
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "same-language",
+          "description": "标题与摘要同语言",
+          "anchors": [
+            "相同语言"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "title-requirements"
+          ]
+        },
+        {
+          "fact_id": "concise-clear",
+          "description": "简洁、明确、信息充分",
+          "anchors": [
+            "简洁",
+            "明确"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "title-requirements"
+          ]
+        },
+        {
+          "fact_id": "avoid-vague",
+          "description": "避免研究/调查/发展/观察等空泛措辞",
+          "anchors": [
+            "避免"
+          ],
+          "alternatives": {
+            "避免": [
+              "不要使用",
+              "应避免"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "title-requirements"
+          ]
+        }
+      ]
     },
     {
       "case_id": "english-title-output-format",
@@ -139,7 +266,51 @@
           4,
           5
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "five-titles",
+          "description": "提供五个英文标题",
+          "anchors": [
+            "五个"
+          ],
+          "alternatives": {
+            "五个": [
+              "5 个",
+              "5个"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-title-count"
+          ]
+        },
+        {
+          "fact_id": "two-columns",
+          "description": "两列表格，中文表头",
+          "anchors": [
+            "两列"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-title-count"
+          ]
+        },
+        {
+          "fact_id": "column-contents",
+          "description": "第一列英文标题、第二列中文解释",
+          "anchors": [
+            "第一列",
+            "第二列"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-title-count"
+          ]
+        }
+      ]
     },
     {
       "case_id": "abstract-components",
@@ -173,7 +344,69 @@
         "evidence_pages": [
           5
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "objective",
+          "description": "研究目标",
+          "anchors": [
+            "研究目标"
+          ],
+          "alternatives": {
+            "研究目标": [
+              "研究目的"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "abstract-components"
+          ]
+        },
+        {
+          "fact_id": "method",
+          "description": "研究方法",
+          "anchors": [
+            "方法"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "abstract-components"
+          ]
+        },
+        {
+          "fact_id": "findings",
+          "description": "主要发现",
+          "anchors": [
+            "主要发现"
+          ],
+          "alternatives": {
+            "主要发现": [
+              "关键发现"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "abstract-components"
+          ]
+        },
+        {
+          "fact_id": "significance",
+          "description": "意义或影响",
+          "anchors": [
+            "意义"
+          ],
+          "alternatives": {
+            "意义": [
+              "影响"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "abstract-components"
+          ]
+        }
+      ]
     },
     {
       "case_id": "english-abstract-structure",
@@ -209,7 +442,85 @@
           5,
           6
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "background",
+          "description": "先研究背景",
+          "anchors": [
+            "研究背景"
+          ],
+          "alternatives": {
+            "研究背景": [
+              "背景"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-abstract-order"
+          ]
+        },
+        {
+          "fact_id": "gap",
+          "description": "再研究空白/局限/问题",
+          "anchors": [
+            "空白"
+          ],
+          "alternatives": {
+            "空白": [
+              "研究空白"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-abstract-order"
+          ]
+        },
+        {
+          "fact_id": "method",
+          "description": "随后研究方法",
+          "anchors": [
+            "研究方法"
+          ],
+          "alternatives": {
+            "研究方法": [
+              "方法"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-abstract-order"
+          ]
+        },
+        {
+          "fact_id": "findings-3-5",
+          "description": "三到五句关键发现",
+          "anchors": [
+            "关键发现"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-abstract-order"
+          ]
+        },
+        {
+          "fact_id": "contribution",
+          "description": "最后强调独特价值或贡献",
+          "anchors": [
+            "贡献"
+          ],
+          "alternatives": {
+            "贡献": [
+              "价值"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-abstract-order"
+          ]
+        }
+      ]
     },
     {
       "case_id": "paper-outline-sections",
@@ -255,7 +566,77 @@
         "evidence_pages": [
           7
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "intro",
+          "description": "引言",
+          "anchors": [
+            "引言"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "outline-sections"
+          ]
+        },
+        {
+          "fact_id": "litreview",
+          "description": "文献综述",
+          "anchors": [
+            "文献综述"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "outline-sections"
+          ]
+        },
+        {
+          "fact_id": "methodology",
+          "description": "方法论",
+          "anchors": [
+            "方法论"
+          ],
+          "alternatives": {
+            "方法论": [
+              "方法"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "outline-sections"
+          ]
+        },
+        {
+          "fact_id": "results",
+          "description": "研究结果",
+          "anchors": [
+            "研究结果"
+          ],
+          "alternatives": {
+            "研究结果": [
+              "结果"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "outline-sections"
+          ]
+        },
+        {
+          "fact_id": "conclusion",
+          "description": "结论",
+          "anchors": [
+            "结论"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "outline-sections"
+          ]
+        }
+      ]
     },
     {
       "case_id": "english-polishing-goals",
@@ -315,7 +696,48 @@
           8,
           9
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "dimensions",
+          "description": "提升拼写、语法、清晰度、简洁性、可读性",
+          "anchors": [
+            "拼写",
+            "语法",
+            "可读性"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-polish-goals"
+          ]
+        },
+        {
+          "fact_id": "rewrite-if-needed",
+          "description": "必要时重写句子",
+          "anchors": [
+            "重写"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-polish-goals"
+          ]
+        },
+        {
+          "fact_id": "table-with-reasons",
+          "description": "Markdown 表格列出修改及原因",
+          "anchors": [
+            "Markdown",
+            "原因"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "english-polish-goals"
+          ]
+        }
+      ]
     },
     {
       "case_id": "chinese-polishing-output",
@@ -349,7 +771,37 @@
         "evidence_pages": [
           9
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "only-corrected",
+          "description": "只输出更正后的文本",
+          "anchors": [
+            "更正"
+          ],
+          "alternatives": {
+            "更正": [
+              "修改后"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "chinese-polish-output"
+          ]
+        },
+        {
+          "fact_id": "no-explanation",
+          "description": "不提供解释或额外说明",
+          "anchors": [
+            "解释"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "chinese-polish-output"
+          ]
+        }
+      ]
     },
     {
       "case_id": "sci-polishing-table",
@@ -395,7 +847,66 @@
           9,
           10
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "full-original",
+          "description": "完整原句",
+          "anchors": [
+            "原始句子"
+          ],
+          "alternatives": {
+            "原始句子": [
+              "完整原句",
+              "原句"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "sci-polish-table"
+          ]
+        },
+        {
+          "fact_id": "highlight-revision",
+          "description": "突出显示修订部分",
+          "anchors": [
+            "突出显示"
+          ],
+          "alternatives": {
+            "突出显示": [
+              "突出"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "sci-polish-table"
+          ]
+        },
+        {
+          "fact_id": "explain-change",
+          "description": "解释修改原因",
+          "anchors": [
+            "原因"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "sci-polish-table"
+          ]
+        },
+        {
+          "fact_id": "rewrite-paragraph",
+          "description": "最后重写完整段落",
+          "anchors": [
+            "重写"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "sci-polish-table"
+          ]
+        }
+      ]
     },
     {
       "case_id": "grammar-check-boundary",
@@ -441,7 +952,59 @@
           12,
           13
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "no-polish",
+          "description": "不进行润色",
+          "anchors": [
+            "不要",
+            "润色"
+          ],
+          "alternatives": {
+            "不要": [
+              "不",
+              "不进行"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "grammar-check-boundary"
+          ]
+        },
+        {
+          "fact_id": "say-good-if-clean",
+          "description": "无错误时说明段落良好",
+          "anchors": [
+            "很好"
+          ],
+          "alternatives": {
+            "很好": [
+              "良好"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "grammar-check-boundary"
+          ]
+        },
+        {
+          "fact_id": "two-column-table",
+          "description": "有错误时用两列表格展示原文与更正",
+          "anchors": [
+            "双列"
+          ],
+          "alternatives": {
+            "双列": [
+              "两列"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "grammar-check-boundary"
+          ]
+        }
+      ]
     },
     {
       "case_id": "background-principle-memory",
@@ -486,7 +1049,33 @@
         "evidence_pages": [
           16
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "remember-principle",
+          "description": "先让模型记住命名的原理",
+          "anchors": [
+            "记住"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "principle-memory"
+          ]
+        },
+        {
+          "fact_id": "apply-to-fix",
+          "description": "后续引用该原理修正不符事实或逻辑的内容",
+          "anchors": [
+            "原理"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "principle-apply"
+          ]
+        }
+      ]
     },
     {
       "case_id": "personalized-polishing-dimensions",
@@ -522,7 +1111,73 @@
           17,
           18
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "precise",
+          "description": "更精确的术语",
+          "anchors": [
+            "精确"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "personalized-dimensions"
+          ]
+        },
+        {
+          "fact_id": "concise",
+          "description": "精炼表达",
+          "anchors": [
+            "精炼"
+          ],
+          "alternatives": {
+            "精炼": [
+              "简洁"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "personalized-dimensions"
+          ]
+        },
+        {
+          "fact_id": "objective",
+          "description": "客观的语言",
+          "anchors": [
+            "客观"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "personalized-dimensions"
+          ]
+        },
+        {
+          "fact_id": "coherent",
+          "description": "更连贯的表达",
+          "anchors": [
+            "连贯"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "personalized-dimensions"
+          ]
+        },
+        {
+          "fact_id": "academic",
+          "description": "符合学术风格",
+          "anchors": [
+            "学术"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "personalized-dimensions"
+          ]
+        }
+      ]
     },
     {
       "case_id": "academic-translation-style",
@@ -568,7 +1223,58 @@
           18,
           19
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "elegant-academic",
+          "description": "译文优雅、精炼、具学术性",
+          "anchors": [
+            "优雅",
+            "精炼"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-style"
+          ]
+        },
+        {
+          "fact_id": "preserve-meaning",
+          "description": "保持原意不变",
+          "anchors": [
+            "原意"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-style"
+          ]
+        },
+        {
+          "fact_id": "aer-style",
+          "description": "风格参考《美国经济评论》",
+          "anchors": [
+            "美国经济评论"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-style"
+          ]
+        },
+        {
+          "fact_id": "example-first",
+          "description": "先提供示例",
+          "anchors": [
+            "示例"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-style"
+          ]
+        }
+      ]
     },
     {
       "case_id": "translation-markdown-columns",
@@ -604,7 +1310,47 @@
           19,
           20
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "three-columns",
+          "description": "三列 Markdown 表格",
+          "anchors": [
+            "三列"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-columns"
+          ]
+        },
+        {
+          "fact_id": "column-mapping",
+          "description": "原文、第一版译文、第二版译文",
+          "anchors": [
+            "原文",
+            "第一版",
+            "第二版"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-columns"
+          ]
+        },
+        {
+          "fact_id": "one-sentence-per-row",
+          "description": "每行只含一句",
+          "anchors": [
+            "每行"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "translation-columns"
+          ]
+        }
+      ]
     },
     {
       "case_id": "plagiarism-reduction-methods",
@@ -696,7 +1442,84 @@
           21,
           22
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "word-order",
+          "description": "调整语序或主谓宾顺序",
+          "anchors": [
+            "语序"
+          ],
+          "alternatives": {
+            "语序": [
+              "主谓宾",
+              "词语顺序"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "plagiarism-word-order"
+          ]
+        },
+        {
+          "fact_id": "synonyms",
+          "description": "替换同义词/近义词",
+          "anchors": [
+            "同义词"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "plagiarism-word-order"
+          ]
+        },
+        {
+          "fact_id": "word-count",
+          "description": "增减字数",
+          "anchors": [
+            "字数"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "plagiarism-word-order"
+          ]
+        },
+        {
+          "fact_id": "voice-swap",
+          "description": "转换主动与被动语态",
+          "anchors": [
+            "被动"
+          ],
+          "alternatives": {
+            "被动": [
+              "主动被动",
+              "语态"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "plagiarism-voice-synonym"
+          ]
+        },
+        {
+          "fact_id": "split-long",
+          "description": "拆分长句并减少重复",
+          "anchors": [
+            "长句"
+          ],
+          "alternatives": {
+            "长句": [
+              "分解长句",
+              "复杂长句"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "plagiarism-voice-synonym"
+          ]
+        }
+      ]
     },
     {
       "case_id": "comprehensive-rewrite-originality",
@@ -741,7 +1564,49 @@
         "evidence_pages": [
           24
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "new-perspectives",
+          "description": "整合新的想法与视角",
+          "anchors": [
+            "视角"
+          ],
+          "alternatives": {
+            "视角": [
+              "新的想法"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "comprehensive-rewrite"
+          ]
+        },
+        {
+          "fact_id": "unique-content",
+          "description": "重新表述以确保内容独特",
+          "anchors": [
+            "独特"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "comprehensive-rewrite"
+          ]
+        },
+        {
+          "fact_id": "citation-standards",
+          "description": "符合学术引用与原创性规范",
+          "anchors": [
+            "引用"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "comprehensive-rewrite"
+          ]
+        }
+      ]
     },
     {
       "case_id": "reference-format-review",
@@ -777,7 +1642,62 @@
           25,
           26
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "five-templates",
+          "description": "以五个模板作为统一格式指南",
+          "anchors": [
+            "五个"
+          ],
+          "alternatives": {
+            "五个": [
+              "5 个",
+              "5个"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "reference-format"
+          ]
+        },
+        {
+          "fact_id": "check-punctuation",
+          "description": "检查标点与空格等格式",
+          "anchors": [
+            "标点"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "reference-format"
+          ]
+        },
+        {
+          "fact_id": "three-column-table",
+          "description": "三列表格：原文、更正、解释",
+          "anchors": [
+            "三列"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "reference-format"
+          ]
+        },
+        {
+          "fact_id": "output-all-fixed",
+          "description": "最后给出全部更正后的参考文献",
+          "anchors": [
+            "更正"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "reference-format"
+          ]
+        }
+      ]
     },
     {
       "case_id": "apa-reference-output",
@@ -812,7 +1732,46 @@
         "evidence_pages": [
           26
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "apa-strict",
+          "description": "严格符合 APA 格式",
+          "anchors": [
+            "APA"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "apa-output"
+          ]
+        },
+        {
+          "fact_id": "code-block",
+          "description": "以 Markdown 代码块展示",
+          "anchors": [
+            "代码块"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "apa-output"
+          ]
+        },
+        {
+          "fact_id": "journal-full-italic",
+          "description": "期刊名全称且斜体",
+          "anchors": [
+            "全称",
+            "斜体"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "apa-output"
+          ]
+        }
+      ]
     },
     {
       "case_id": "cover-letter-content",
@@ -848,7 +1807,46 @@
           26,
           27
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "title-abstract-input",
+          "description": "需提供论文标题与摘要",
+          "anchors": [
+            "标题",
+            "摘要"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "cover-letter"
+          ]
+        },
+        {
+          "fact_id": "not-under-review",
+          "description": "声明稿件未被其他期刊考虑发表",
+          "anchors": [
+            "其他期刊"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "cover-letter"
+          ]
+        },
+        {
+          "fact_id": "merit-and-summary",
+          "description": "简介稿件优点并总结结果重要性",
+          "anchors": [
+            "优点"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "cover-letter"
+          ]
+        }
+      ]
     },
     {
       "case_id": "reviewer-feedback-plan",
@@ -882,7 +1880,45 @@
         "evidence_pages": [
           27
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "analyse-feedback",
+          "description": "分析并解释审稿人反馈",
+          "anchors": [
+            "审稿"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "feedback-plan"
+          ]
+        },
+        {
+          "fact_id": "identify-concerns",
+          "description": "识别关键问题与建议",
+          "anchors": [
+            "关键问题"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "feedback-plan"
+          ]
+        },
+        {
+          "fact_id": "response-plan",
+          "description": "创建详细回应计划",
+          "anchors": [
+            "回应计划"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "feedback-plan"
+          ]
+        }
+      ]
     },
     {
       "case_id": "paper-core-points-nine-questions",
@@ -918,7 +1954,69 @@
         "evidence_pages": [
           28
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "core-points",
+          "description": "核心观点与主题",
+          "anchors": [
+            "核心观点"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "nine-questions"
+          ]
+        },
+        {
+          "fact_id": "novel-insights",
+          "description": "新颖见解",
+          "anchors": [
+            "见解"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "nine-questions"
+          ]
+        },
+        {
+          "fact_id": "methodology",
+          "description": "研究方法",
+          "anchors": [
+            "研究方法"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "nine-questions"
+          ]
+        },
+        {
+          "fact_id": "contribution",
+          "description": "对领域的贡献",
+          "anchors": [
+            "贡献"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "nine-questions"
+          ]
+        },
+        {
+          "fact_id": "conclusions",
+          "description": "主要结论",
+          "anchors": [
+            "结论"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "nine-questions"
+          ]
+        }
+      ]
     },
     {
       "case_id": "deep-reading-output-format",
@@ -955,7 +2053,74 @@
           29,
           30
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "word-count",
+          "description": "约一千到一千五百字深入解读",
+          "anchors": [
+            "1000"
+          ],
+          "alternatives": {
+            "1000": [
+              "一千",
+              "1000-1500"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "deep-reading-format"
+          ]
+        },
+        {
+          "fact_id": "h3-headings",
+          "description": "用三级标题对应六个问题",
+          "anchors": [
+            "三级标题"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "deep-reading-format"
+          ]
+        },
+        {
+          "fact_id": "markdown",
+          "description": "使用 Markdown 格式",
+          "anchors": [
+            "Markdown"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "deep-reading-format"
+          ]
+        },
+        {
+          "fact_id": "blockquote",
+          "description": "引用原文用 blockquote",
+          "anchors": [
+            "blockquote"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "deep-reading-format"
+          ]
+        },
+        {
+          "fact_id": "bold-terms",
+          "description": "关键术语首次出现加粗",
+          "anchors": [
+            "加粗"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "deep-reading-format"
+          ]
+        }
+      ]
     },
     {
       "case_id": "paper-glossary-columns",
@@ -990,7 +2155,49 @@
           30,
           31
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "term",
+          "description": "术语列",
+          "anchors": [
+            "术语"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "glossary-columns"
+          ]
+        },
+        {
+          "fact_id": "definition",
+          "description": "定义列，忠于原意且通俗",
+          "anchors": [
+            "定义"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "glossary-columns"
+          ]
+        },
+        {
+          "fact_id": "section-index",
+          "description": "论文中的标题索引列",
+          "anchors": [
+            "标题索引"
+          ],
+          "alternatives": {
+            "标题索引": [
+              "索引"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "glossary-columns"
+          ]
+        }
+      ]
     },
     {
       "case_id": "structured-paper-summary",
@@ -1028,7 +2235,82 @@
           31,
           32
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "basic-info",
+          "description": "基本信息",
+          "anchors": [
+            "基本信息"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        },
+        {
+          "fact_id": "overview",
+          "description": "研究概述",
+          "anchors": [
+            "概述"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        },
+        {
+          "fact_id": "key-concepts",
+          "description": "关键概念",
+          "anchors": [
+            "关键概念"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        },
+        {
+          "fact_id": "theory",
+          "description": "理论基础",
+          "anchors": [
+            "理论"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        },
+        {
+          "fact_id": "experiment",
+          "description": "实验方法",
+          "anchors": [
+            "实验"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        },
+        {
+          "fact_id": "strength-weakness",
+          "description": "优势与弱点",
+          "anchors": [
+            "优势",
+            "弱点"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "summary-template"
+          ]
+        }
+      ]
     },
     {
       "case_id": "compare-two-papers-dimensions",
@@ -1064,7 +2346,81 @@
         "evidence_pages": [
           32
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "purpose",
+          "description": "研究目的",
+          "anchors": [
+            "研究目的"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        },
+        {
+          "fact_id": "framework",
+          "description": "理论框架",
+          "anchors": [
+            "理论框架"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        },
+        {
+          "fact_id": "design",
+          "description": "实验设计",
+          "anchors": [
+            "实验设计"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        },
+        {
+          "fact_id": "findings",
+          "description": "主要发现",
+          "anchors": [
+            "主要发现"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        },
+        {
+          "fact_id": "application",
+          "description": "应用与意义",
+          "anchors": [
+            "应用"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        },
+        {
+          "fact_id": "limitation",
+          "description": "研究局限",
+          "anchors": [
+            "局限"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "compare-dimensions"
+          ]
+        }
+      ]
     },
     {
       "case_id": "journal-matching-output",
@@ -1100,7 +2456,72 @@
         "evidence_pages": [
           33
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "inputs",
+          "description": "输入标题、摘要、关键词",
+          "anchors": [
+            "标题",
+            "摘要",
+            "关键词"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "journal-matching"
+          ]
+        },
+        {
+          "fact_id": "fifteen",
+          "description": "输出十五种期刊",
+          "anchors": [
+            "15"
+          ],
+          "alternatives": {
+            "15": [
+              "十五"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "journal-matching"
+          ]
+        },
+        {
+          "fact_id": "ten-point-score",
+          "description": "满分十分的匹配分数",
+          "anchors": [
+            "10"
+          ],
+          "alternatives": {
+            "10": [
+              "十分",
+              "满分是 10"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "journal-matching"
+          ]
+        },
+        {
+          "fact_id": "descending",
+          "description": "按分数倒序排列",
+          "anchors": [
+            "倒序"
+          ],
+          "alternatives": {
+            "倒序": [
+              "从高到低"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "journal-matching"
+          ]
+        }
+      ]
     },
     {
       "case_id": "credible-data-sources",
@@ -1135,7 +2556,57 @@
         "evidence_pages": [
           35
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "credible",
+          "description": "可信且权威的数据源",
+          "anchors": [
+            "可信"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "data-sources"
+          ]
+        },
+        {
+          "fact_id": "source-kinds",
+          "description": "学术期刊、政府数据库、行业报告",
+          "anchors": [
+            "学术期刊"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "data-sources"
+          ]
+        },
+        {
+          "fact_id": "describe-each",
+          "description": "简要描述相关性与可信度",
+          "anchors": [
+            "相关性"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "data-sources"
+          ]
+        },
+        {
+          "fact_id": "access-limits",
+          "description": "注意访问限制",
+          "anchors": [
+            "访问限制"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "data-sources"
+          ]
+        }
+      ]
     },
     {
       "case_id": "research-direction-search-output",
@@ -1171,7 +2642,47 @@
         "evidence_pages": [
           36
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "reputable",
+          "description": "来自知名期刊、会议或学术机构",
+          "anchors": [
+            "知名"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "direction-search"
+          ]
+        },
+        {
+          "fact_id": "list-fields",
+          "description": "标题、作者、出版日期、摘要、全文链接",
+          "anchors": [
+            "作者",
+            "出版日期",
+            "链接"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "direction-search"
+          ]
+        },
+        {
+          "fact_id": "brief-summary",
+          "description": "每篇写简短总结突出主要发现",
+          "anchors": [
+            "总结"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "direction-search"
+          ]
+        }
+      ]
     },
     {
       "case_id": "research-question-quality",
@@ -1206,7 +2717,51 @@
         "evidence_pages": [
           37
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "clear-specific",
+          "description": "清晰、具体、可研究",
+          "anchors": [
+            "清晰",
+            "具体",
+            "可研究"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "question-quality"
+          ]
+        },
+        {
+          "fact_id": "addresses-gap",
+          "description": "回应现有知识的空白或需求",
+          "anchors": [
+            "空白"
+          ],
+          "alternatives": {
+            "空白": [
+              "需求"
+            ]
+          },
+          "weight": 1.0,
+          "evidence_ids": [
+            "question-quality"
+          ]
+        },
+        {
+          "fact_id": "significance",
+          "description": "在领域内具有重要性",
+          "anchors": [
+            "重要性"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "question-quality"
+          ]
+        }
+      ]
     },
     {
       "case_id": "research-method-selection",
@@ -1243,7 +2798,58 @@
           37,
           38
         ]
-      }
+      },
+      "required_facts": [
+        {
+          "fact_id": "qual-quant",
+          "description": "同时给出定性与定量方法",
+          "anchors": [
+            "定性",
+            "定量"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "method-selection"
+          ]
+        },
+        {
+          "fact_id": "relevance",
+          "description": "解释相关性与潜在优势",
+          "anchors": [
+            "优势"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "method-selection"
+          ]
+        },
+        {
+          "fact_id": "limitations",
+          "description": "讨论局限与挑战",
+          "anchors": [
+            "局限"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "method-selection"
+          ]
+        },
+        {
+          "fact_id": "alternatives",
+          "description": "提供解决方案或替代方法",
+          "anchors": [
+            "替代"
+          ],
+          "alternatives": {},
+          "weight": 1.0,
+          "evidence_ids": [
+            "method-selection"
+          ]
+        }
+      ]
     }
   ],
   "dataset_version": "2026-08-25-evidence-v2",
