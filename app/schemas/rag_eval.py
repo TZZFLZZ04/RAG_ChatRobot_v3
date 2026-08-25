@@ -22,6 +22,10 @@ class RagEvidenceLabel(BaseModel):
     text: str = Field(min_length=1)
     text_sha256: str | None = None
     relevance_grade: int = Field(ge=1, le=2)
+    # Spans sharing a group are interchangeable: covering any one of them satisfies the
+    # group. Groups themselves are conjunctive. None means this span stands alone, which
+    # keeps datasets written before grouping scoring identically (§5.5).
+    alternative_group: str | None = None
 
     @model_validator(mode="after")
     def validate_page_range(self) -> "RagEvidenceLabel":
@@ -145,6 +149,11 @@ class RagEvidenceMetricBundle(BaseModel):
     sufficient_evidence_count: int
     necessary_evidence_count: int
     total_evidence_count: int
+    # Sufficiency is decided per group (OR within, AND across), so the group counts are
+    # reported alongside it to make a shortfall traceable to which group was missed.
+    required_group_count: int = 0
+    satisfied_group_count: int = 0
+    unsatisfied_groups: list[str] = Field(default_factory=list)
     matches: list[RagEvidenceMatchRecord] = Field(default_factory=list)
 
 

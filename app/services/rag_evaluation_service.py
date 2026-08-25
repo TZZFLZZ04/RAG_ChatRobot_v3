@@ -18,6 +18,7 @@ from app.core.exceptions import EmptyJudgeResponseError, ServiceUnavailableError
 from app.core.tracing import traced_span
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
+from app.rag.evidence_groups import evaluate_group_sufficiency
 from app.rag.judge_rubric import JUDGE_PROMPT_VERSION, build_judge_system_prompt
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
@@ -658,13 +659,15 @@ class RagEvaluationService:
         )
 
         evidence_recall = matched_count / total_evidence if total_evidence else 0.0
-        # Sufficiency is all-or-nothing per case: a partially covered necessary set cannot
-        # answer the question completely, so it must not earn partial credit here.
-        retrieval_sufficiency: float | None
-        if necessary_count == 0:
-            retrieval_sufficiency = None
-        else:
-            retrieval_sufficiency = 1.0 if sufficient_count >= necessary_count else 0.0
+        # Sufficiency is all-or-nothing per case and evaluated per evidence group: OR within
+        # a group, AND across groups. Interchangeable passages therefore do not demand
+        # redundant recall (§5.5). Ungrouped spans each form their own group, so datasets
+        # written before grouping score exactly as before.
+        group_result = evaluate_group_sufficiency(
+            labels=case.relevant_evidence,
+            matches=matches,
+        )
+        retrieval_sufficiency = group_result.sufficiency
 
         # Precision is measured over retrieved chunks: how many of the returned chunks
         # actually contributed to some labelled span.
@@ -692,6 +695,9 @@ class RagEvaluationService:
             matched_evidence_count=matched_count,
             sufficient_evidence_count=sufficient_count,
             necessary_evidence_count=necessary_count,
+            required_group_count=group_result.required_group_count,
+            satisfied_group_count=group_result.satisfied_group_count,
+            unsatisfied_groups=group_result.unsatisfied_groups,
             total_evidence_count=total_evidence,
             matches=[RagEvidenceMatchRecord.model_validate(match.to_dict()) for match in matches],
         )
