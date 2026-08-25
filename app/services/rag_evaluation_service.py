@@ -576,10 +576,28 @@ class RagEvaluationService:
         metric_bundles: list[RagSourceMetricBundle],
     ) -> RagSourceMetricSummary:
         case_count = len(metric_bundles)
+        # Chunk-pooled, not case-averaged: a case returning 2 chunks must not carry the same
+        # weight as one returning 20 when the question is "what share of retrieved chunks
+        # came from a wrong source".
+        wrong_total = sum(item.wrong_source_count for item in metric_bundles)
+        retrieved_total = sum(item.retrieved_chunk_count for item in metric_bundles)
+        wrong_sources: list[str] = []
+        for item in metric_bundles:
+            for name in item.wrong_sources:
+                if name not in wrong_sources:
+                    wrong_sources.append(name)
+
         return RagSourceMetricSummary(
             case_count=case_count,
             source_match=round(sum(item.source_match for item in metric_bundles) / case_count, 6),
             source_hit_rate=round(sum(item.source_hit_rate for item in metric_bundles) / case_count, 6),
+            source_precision=round(1.0 - wrong_total / retrieved_total, 6)
+            if retrieved_total
+            else None,
+            wrong_source_rate=round(wrong_total / retrieved_total, 6) if retrieved_total else None,
+            wrong_source_count=wrong_total,
+            retrieved_chunk_count=retrieved_total,
+            wrong_sources=wrong_sources,
         )
 
     def _aggregate_latency_metric_summary(
@@ -847,20 +865,38 @@ class RagEvaluationService:
         retrieved_chunks: list[RetrievedChunk],
         expected_sources: list[str],
     ) -> RagSourceMetricBundle:
-        retrieved_identifiers: set[str] = set()
-        for chunk in retrieved_chunks:
-            retrieved_identifiers.update(self._source_identifiers(chunk))
-
-        matched_sources: list[str] = []
-        for expected_source in expected_sources:
-            normalized_expected = self._normalize_source_identifier(expected_source)
+        # Compared against source names only, the same rule precision uses. The older form
+        # also matched against document_id and chunk_id, which under a bidirectional
+        # substring test let a short id match almost any filename — reporting a source hit
+        # when no retrieved chunk came from that source. Real UUIDs never collided, so this
+        # was latent rather than active, but the two metrics must not disagree on what
+        # "from this source" means.
+        matched_sources = [
+            expected_source
+            for expected_source in expected_sources
             if any(
-                normalized_expected == candidate
-                or normalized_expected in candidate
-                or candidate in normalized_expected
-                for candidate in retrieved_identifiers
-            ):
-                matched_sources.append(expected_source)
+                self._chunk_is_from_expected_source(chunk, [expected_source])
+                for chunk in retrieved_chunks
+            )
+        ]
+
+        # source_match only asks whether each expected source appeared somewhere in Top-K, so
+        # it saturates at 1.0 as soon as the right document is present — distractors cannot
+        # move it. Precision answers the complementary question and is what makes
+        # wrong-source retrieval measurable at all (§10 phase 6).
+        wrong_sources: list[str] = []
+        from_expected = 0
+        for chunk in retrieved_chunks:
+            if self._chunk_is_from_expected_source(chunk, expected_sources):
+                from_expected += 1
+            elif chunk.source_name and chunk.source_name not in wrong_sources:
+                wrong_sources.append(chunk.source_name)
+
+        # None rather than 0.0 when nothing was retrieved: 0.0 would assert that every
+        # returned chunk came from a wrong source, when none were returned at all.
+        source_precision = (
+            round(from_expected / len(retrieved_chunks), 6) if retrieved_chunks else None
+        )
 
         return RagSourceMetricBundle(
             source_match=round(len(matched_sources) / len(expected_sources), 6)
@@ -869,6 +905,13 @@ class RagEvaluationService:
             source_hit_rate=1.0 if matched_sources else 0.0,
             matched_sources=matched_sources,
             expected_source_count=len(expected_sources),
+            source_precision=source_precision,
+            wrong_source_rate=(
+                round(1.0 - source_precision, 6) if source_precision is not None else None
+            ),
+            wrong_source_count=len(retrieved_chunks) - from_expected,
+            retrieved_chunk_count=len(retrieved_chunks),
+            wrong_sources=wrong_sources,
         )
 
     def _resolve_answer(
@@ -1430,6 +1473,36 @@ class RagEvaluationService:
 
     def _normalize_source_identifier(self, value: str) -> str:
         return value.replace("\\", "/").strip().lower()
+
+    def _chunk_is_from_expected_source(
+        self,
+        chunk: RetrievedChunk,
+        expected_sources: list[str],
+    ) -> bool:
+        """Whether this chunk's *source* is one of the expected ones.
+
+        Deliberately narrower than ``_source_identifiers``: that set also contains
+        document_id and chunk_id, and the bidirectional substring rule then lets a short id
+        match almost any filename (a document_id of "d" matches "a.pdf"). Harmless for
+        source_match, which only needs one hit across all chunks, but fatal for precision,
+        which decides per chunk — every chunk would look correct.
+        """
+        candidates = {
+            self._normalize_source_identifier(value)
+            for value in (chunk.source_name, Path(chunk.source_path).name if chunk.source_path else "")
+            if value
+        }
+        if not candidates:
+            return False
+        for expected in expected_sources:
+            normalized = self._normalize_source_identifier(expected)
+            if not normalized:
+                continue
+            for candidate in candidates:
+                # Path prefixes and upload prefixes are tolerated, but only against a name.
+                if normalized == candidate or normalized in candidate or candidate in normalized:
+                    return True
+        return False
 
     def _source_identifiers(self, chunk: RetrievedChunk) -> set[str]:
         values = {

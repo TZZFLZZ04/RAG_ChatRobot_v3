@@ -234,6 +234,16 @@ class RagSourceMetricBundle(BaseModel):
     source_hit_rate: float
     matched_sources: list[str] = Field(default_factory=list)
     expected_source_count: int
+    # source_match saturates at 1.0 once the expected source is present anywhere in Top-K.
+    # Precision is the side that can actually fall when distractors are retrieved; None when
+    # nothing was retrieved, since 0.0 would claim every returned chunk was wrong.
+    source_precision: float | None = None
+    wrong_source_rate: float | None = None
+    wrong_source_count: int = 0
+    # Carried explicitly so the summary can pool by chunk without back-deriving the count
+    # from a rounded precision, which would lose the count entirely when precision is None.
+    retrieved_chunk_count: int = 0
+    wrong_sources: list[str] = Field(default_factory=list)
 
 
 class RagLatencyMetricBundle(BaseModel):
@@ -333,6 +343,14 @@ class RagSourceMetricSummary(BaseModel):
     case_count: int
     source_match: float
     source_hit_rate: float
+    # Pooled over chunks rather than averaged over cases: the question "what share of what
+    # came back was from a wrong source" is about chunks, and a per-case average would weight
+    # a case returning 2 chunks the same as one returning 20.
+    source_precision: float | None = None
+    wrong_source_rate: float | None = None
+    wrong_source_count: int = 0
+    retrieved_chunk_count: int = 0
+    wrong_sources: list[str] = Field(default_factory=list)
 
 
 class RagLatencyMetricSummary(BaseModel):
