@@ -36,6 +36,28 @@ class RagEvidenceLabel(BaseModel):
         return self
 
 
+class RagRequiredFact(BaseModel):
+    """A fact the answer must state, detectable without reusing retrieval scoring.
+
+    ``anchors`` are short phrases chosen by the annotator that survive paraphrase. They are
+    conjunctive: together they are what this fact asserts. ``alternatives`` maps an anchor to
+    accepted synonyms, so a legitimate rewording is not punished while the decision stays
+    explicit rather than fuzzy.
+
+    Term-bag overlap is deliberately not used: it would let an answer earn credit by echoing
+    the question's wording, and it would share a scorer with retrieval (§5.4).
+    """
+
+    fact_id: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    anchors: list[str] = Field(min_length=1)
+    alternatives: dict[str, list[str]] = Field(default_factory=dict)
+    weight: float = Field(default=1.0, gt=0)
+    # Ties the fact back to the evidence that supports it, so a miss can be traced to
+    # whether the evidence was even retrieved.
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
 class RagEvaluationCase(BaseModel):
     case_id: str
     query: str = Field(min_length=1, max_length=4000)
@@ -44,6 +66,7 @@ class RagEvaluationCase(BaseModel):
     use_hybrid_search: bool | None = None
     use_rerank: bool | None = None
     relevant_evidence: list[RagEvidenceLabel] = Field(default_factory=list)
+    required_facts: list[RagRequiredFact] = Field(default_factory=list)
     relevant_chunk_ids: list[str] = Field(default_factory=list)
     relevant_document_ids: list[str] = Field(default_factory=list)
     expected_sources: list[str] = Field(default_factory=list)
@@ -192,6 +215,11 @@ class RagEvidenceMetricSummary(BaseModel):
 
 class RagAnswerMetricBundle(BaseModel):
     answer_present: bool
+    # None when the case declares no required_facts: unmeasurable, not zero. Reporting 0.0
+    # would read as "the answer stated none of the required facts".
+    fact_completeness: float | None = None
+    missing_fact_ids: list[str] = Field(default_factory=list)
+    fact_coverage: list[dict[str, Any]] = Field(default_factory=list)
     expected_term_recall: float | None = None
     query_term_coverage: float
     groundedness_score: float
@@ -331,6 +359,12 @@ class RagMetricSummary(BaseModel):
 class RagAnswerMetricSummary(BaseModel):
     case_count: int
     overall_answer_score: float
+    # Averaged only over cases that declare required_facts; unlabelled cases are excluded
+    # rather than counted as zero.
+    fact_completeness: float | None = None
+    fact_completeness_case_count: int = 0
+    # Which facts go unstated most often, so a systemic gap is visible at a glance.
+    most_missed_fact_ids: list[str] = Field(default_factory=list)
     expected_term_recall: float | None = None
     query_term_coverage: float
     groundedness_score: float

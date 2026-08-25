@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
 import json
 from math import ceil
@@ -20,6 +21,7 @@ from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
 from app.rag.abstention import score_abstention
 from app.rag.evidence_groups import evaluate_group_sufficiency
+from app.rag.facts import score_fact_completeness
 from app.rag.judge_rubric import JUDGE_PROMPT_VERSION, build_judge_system_prompt
 from app.rag.prompts import build_system_prompt
 from app.rag.retrieval import compute_keyword_score, extract_search_terms, normalize_search_text
@@ -44,6 +46,7 @@ from app.schemas.rag_eval import (
     RagLlmJudgeMetricSummary,
     RagMetricBundle,
     RagMetricSummary,
+    RagRequiredFact,
     RagRetrievedItem,
     RagSourceMetricBundle,
     RagSourceMetricSummary,
@@ -272,6 +275,7 @@ class RagEvaluationService:
                 retrieved_chunks=retrieved_chunks,
                 expected_answer_contains=case.expected_answer_contains,
                 reference_answer=case.reference_answer,
+                required_facts=case.required_facts,
             )
 
         # Scored for every case, not only unanswerable ones: refusing a question the corpus
@@ -550,8 +554,22 @@ class RagEvaluationService:
         expected_term_scores = [item.expected_term_recall for item in metric_bundles if item.expected_term_recall is not None]
         reference_scores = [item.reference_similarity for item in metric_bundles if item.reference_similarity is not None]
 
+        fact_scores = [
+            item.fact_completeness
+            for item in metric_bundles
+            if item.fact_completeness is not None
+        ]
+        missed = Counter(
+            fact_id for item in metric_bundles for fact_id in item.missing_fact_ids
+        )
+
         return RagAnswerMetricSummary(
             case_count=case_count,
+            fact_completeness=round(sum(fact_scores) / len(fact_scores), 6)
+            if fact_scores
+            else None,
+            fact_completeness_case_count=len(fact_scores),
+            most_missed_fact_ids=[fact_id for fact_id, _ in missed.most_common(5)],
             overall_answer_score=round(sum(item.overall_answer_score for item in metric_bundles) / case_count, 6),
             expected_term_recall=round(sum(expected_term_scores) / len(expected_term_scores), 6)
             if expected_term_scores
@@ -1532,6 +1550,7 @@ class RagEvaluationService:
         retrieved_chunks: list[RetrievedChunk],
         expected_answer_contains: list[str],
         reference_answer: str | None,
+        required_facts: list[RagRequiredFact] | None = None,
     ) -> RagAnswerMetricBundle:
         normalized_answer = normalize_search_text(answer)
         query_terms = extract_search_terms(query)
@@ -1572,8 +1591,18 @@ class RagEvaluationService:
         overall_answer_score = sum(value * weight for value, weight in weighted_values) / weight_sum
         sentence_count = max(len(self._split_answer_sentences(answer)), 1)
 
+        # Independent of every term-overlap figure above: anchor-based, so an answer cannot
+        # earn completeness by echoing the question's wording (§5.4).
+        fact_result = score_fact_completeness(
+            required_facts=required_facts or [],
+            answer=answer,
+        )
+
         return RagAnswerMetricBundle(
             answer_present=bool(answer.strip()),
+            fact_completeness=fact_result.completeness,
+            missing_fact_ids=fact_result.missing_fact_ids,
+            fact_coverage=[item.to_dict() for item in fact_result.facts],
             expected_term_recall=round(expected_term_recall, 6) if expected_term_recall is not None else None,
             query_term_coverage=round(query_term_coverage, 6),
             groundedness_score=round(groundedness_score, 6),
