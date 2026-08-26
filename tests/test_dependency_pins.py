@@ -30,6 +30,11 @@ CRITICAL_PINS = (
     "langchain-text-splitters",
     "langsmith",
     "openai",
+    # httpx belongs here because openai's declared constraint (httpx<1,>=0.23.0) is looser
+    # than its own code: it passes proxies= to httpx.Client, which httpx 0.28 removed. A
+    # constraint check cannot catch that -- only pinning the transitive dependency can, so it
+    # is treated as critical rather than left to resolution.
+    "httpx",
 )
 
 
@@ -83,6 +88,56 @@ def test_the_pinned_version_is_the_installed_version(package: str) -> None:
     assert installed == pins[package], (
         f"{package} is pinned to {pins[package]} but {installed} is installed — "
         "the declared environment differs from the tested one"
+    )
+
+
+def test_an_openai_client_can_actually_be_constructed() -> None:
+    """Reproduces the real failure rather than inferring it from version numbers.
+
+    A fresh worker build installed httpx 0.28.1 -- permitted by openai's declared
+    httpx<1,>=0.23.0 -- and every LLM and embedding call died with
+    "Client.__init__() got an unexpected keyword argument 'proxies'", because openai 1.50.2
+    passes that argument and httpx 0.28 removed it. The dev environment kept httpx 0.27.2, so
+    all 573 tests stayed green while the container was completely broken.
+
+    Version assertions alone would not have caught it: the constraint was satisfied. What
+    fails is *construction*, so construction is what this asserts. No network call is made.
+    """
+    from openai import OpenAI
+
+    client = OpenAI(api_key="test-key-not-used", base_url="https://example.invalid/v1")
+
+    assert client is not None
+
+
+def test_the_langchain_wrappers_can_be_constructed() -> None:
+    """Same guard one layer up, since the app builds these rather than a raw OpenAI client."""
+    from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+
+    chat = ChatOpenAI(api_key="test-key-not-used", base_url="https://example.invalid/v1", model="x")
+    embeddings = OpenAIEmbeddings(
+        api_key="test-key-not-used", base_url="https://example.invalid/v1", model="x"
+    )
+
+    assert chat is not None
+    assert embeddings is not None
+
+
+def test_httpx_still_accepts_the_argument_openai_passes() -> None:
+    """Names the exact incompatibility, so a future httpx bump fails with a clear reason.
+
+    Without this the next drift reappears as an opaque TypeError from inside a Celery task.
+    """
+    import inspect
+
+    import httpx
+
+    parameters = inspect.signature(httpx.Client.__init__).parameters
+
+    assert "proxies" in parameters, (
+        "httpx removed Client(proxies=...); openai 1.50.2 still passes it, so LLM and "
+        "embedding calls will fail at construction. Either pin httpx<0.28 or upgrade openai "
+        "to a release that stopped passing it."
     )
 
 
