@@ -58,6 +58,31 @@ class RagRequiredFact(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+class RagForbiddenClaim(BaseModel):
+    """A specific falsehood the evidence rules out, which the answer must not assert.
+
+    The complement of ``RagRequiredFact``: that one measures whether the answer said what it
+    had to, this one whether it also said something false. Both directions are needed because
+    an answer can be complete and wrong at the same time.
+
+    ``anchors`` are conjunctive *phrases*, not words. Phrase-level conjunction is what keeps a
+    correct answer from tripping the claim by coincidence — the falsehood "10 种期刊" must not
+    fire on a correct answer reading "15 种期刊，满分是 10 分", which shares both "10" and
+    "期刊" with it.
+    """
+
+    claim_id: str = Field(min_length=1)
+    # States why it is false, so a reviewer can check the annotation against the evidence
+    # instead of trusting the anchors.
+    description: str = Field(min_length=1)
+    anchors: list[str] = Field(min_length=1)
+    alternatives: dict[str, list[str]] = Field(default_factory=dict)
+    weight: float = Field(default=1.0, gt=0)
+    # The evidence that contradicts this claim. Present for traceability: a violation should
+    # be checkable against the span that rules it out.
+    contradicted_by: list[str] = Field(default_factory=list)
+
+
 class RagEvaluationCase(BaseModel):
     case_id: str
     query: str = Field(min_length=1, max_length=4000)
@@ -67,6 +92,7 @@ class RagEvaluationCase(BaseModel):
     use_rerank: bool | None = None
     relevant_evidence: list[RagEvidenceLabel] = Field(default_factory=list)
     required_facts: list[RagRequiredFact] = Field(default_factory=list)
+    forbidden_claims: list[RagForbiddenClaim] = Field(default_factory=list)
     relevant_chunk_ids: list[str] = Field(default_factory=list)
     relevant_document_ids: list[str] = Field(default_factory=list)
     expected_sources: list[str] = Field(default_factory=list)
@@ -102,10 +128,25 @@ class RagEvaluationCase(BaseModel):
             seen.add(label.evidence_id)
         return self
 
+    @model_validator(mode="after")
+    def validate_claim_ids_are_unique(self) -> "RagEvaluationCase":
+        seen: set[str] = set()
+        for claim in self.forbidden_claims:
+            if claim.claim_id in seen:
+                raise ValueError(
+                    f"Case '{self.case_id}' repeats claim_id '{claim.claim_id}'."
+                )
+            seen.add(claim.claim_id)
+        return self
+
 
 class RagEvaluationDataset(BaseModel):
     dataset_name: str
     description: str | None = None
+    # Identifies which label set a report was scored against. Without it on the model,
+    # pydantic dropped the field the dataset file already carried, so every report read back
+    # `dataset_version: None` and no reader could tell which labels produced the numbers.
+    dataset_version: str | None = None
     default_collection_id: str | None = None
     # None means "use the deployed rag_top_k". A hardcoded value here silently overrides
     # the running configuration, so the report would describe a setup nobody serves.
@@ -220,6 +261,12 @@ class RagAnswerMetricBundle(BaseModel):
     fact_completeness: float | None = None
     missing_fact_ids: list[str] = Field(default_factory=list)
     fact_coverage: list[dict[str, Any]] = Field(default_factory=list)
+    # None when the case names no forbidden claims: nothing was checked, so neither 1.0 nor
+    # 0.0 would be true. Complements fact_completeness — an answer can state every required
+    # fact and assert a falsehood beside it.
+    claim_correctness: float | None = None
+    violated_claim_ids: list[str] = Field(default_factory=list)
+    claim_violations: list[dict[str, Any]] = Field(default_factory=list)
     expected_term_recall: float | None = None
     query_term_coverage: float
     groundedness_score: float
@@ -365,10 +412,18 @@ class RagAnswerMetricSummary(BaseModel):
     fact_completeness_case_count: int = 0
     # Which facts go unstated most often, so a systemic gap is visible at a glance.
     most_missed_fact_ids: list[str] = Field(default_factory=list)
+    # Averaged only over cases that name forbidden claims, for the same reason.
+    claim_correctness: float | None = None
+    claim_correctness_case_count: int = 0
+    violated_claim_ids: list[str] = Field(default_factory=list)
     expected_term_recall: float | None = None
     query_term_coverage: float
     groundedness_score: float
     grounded_sentence_ratio: float
+    # groundedness_score is term-overlap driven; claim_correctness is evidence-anchored. Their
+    # gap is the §5.4(3) diagnostic for how much the term-based figure is measuring shared
+    # vocabulary rather than factual support. None when claim_correctness is unmeasurable.
+    groundedness_minus_claim_correctness: float | None = None
     reference_similarity: float | None = None
     unsupported_statement_count: float
 
@@ -452,6 +507,10 @@ class RagLlmJudgeMetricSummary(BaseModel):
 
 class RagEvaluationSummary(BaseModel):
     dataset_name: str
+    # Which label set produced these numbers. Comparing two reports is meaningless without
+    # it: a metric can move because the labels changed rather than because retrieval did,
+    # which is exactly the v1->v2 and v2->v3 confound the phase records had to untangle.
+    dataset_version: str | None = None
     total_cases: int
     top_k: int
     primary_label_level: str = "unavailable"

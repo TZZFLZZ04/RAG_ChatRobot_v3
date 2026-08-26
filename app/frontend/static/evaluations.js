@@ -372,6 +372,33 @@ function renderActiveReport() {
   elements.evalSummaryGrid.appendChild(buildMetricCard("Tokens", summary.token_usage?.avg_total_tokens ? Number(summary.token_usage.avg_total_tokens).toFixed(0) : "-", "avg total"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Answer", formatScore(summary.answer_metrics?.overall_answer_score), "heuristic"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Grounded", formatScore(summary.answer_metrics?.groundedness_score), "heuristic"));
+  if (summary.answer_metrics?.fact_completeness !== null && summary.answer_metrics?.fact_completeness !== undefined) {
+    elements.evalSummaryGrid.appendChild(
+      buildMetricCard(
+        "Fact 完整性",
+        formatScore(summary.answer_metrics.fact_completeness),
+        `证据锚点 · ${summary.answer_metrics.fact_completeness_case_count} 题`,
+      ),
+    );
+  }
+  if (summary.answer_metrics?.claim_correctness !== null && summary.answer_metrics?.claim_correctness !== undefined) {
+    elements.evalSummaryGrid.appendChild(
+      buildMetricCard(
+        "Claim 正确性",
+        formatScore(summary.answer_metrics.claim_correctness),
+        `禁止陈述 · ${summary.answer_metrics.claim_correctness_case_count} 题`,
+      ),
+    );
+    // The §5.4(3) coupling diagnostic: a large gap means the term-based Grounded figure is
+    // tracking shared vocabulary more than factual support.
+    elements.evalSummaryGrid.appendChild(
+      buildMetricCard(
+        "Grounded − Claim",
+        formatScore(summary.answer_metrics.groundedness_minus_claim_correctness),
+        "词项 vs 证据 差值",
+      ),
+    );
+  }
   elements.evalSummaryGrid.appendChild(buildMetricCard("Judge", formatScore(summary.llm_judge_metrics?.overall_score), "llm judge"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Judge Grounded", formatScore(summary.llm_judge_metrics?.groundedness_score), "llm judge"));
 
@@ -430,11 +457,64 @@ function renderActiveReport() {
       article.appendChild(answer);
     }
 
-    if (item.answer_metrics?.unsupported_statements?.length) {
-      const unsupported = document.createElement("div");
-      unsupported.className = "detail-alert";
-      unsupported.textContent = `Unsupported: ${item.answer_metrics.unsupported_statements.join(" | ")}`;
-      article.appendChild(unsupported);
+    if (item.answer_metrics) {
+      const metrics = item.answer_metrics;
+      // Shown even at 1.0, and shown as 不可测 when null: a blank slot reads as "fine",
+      // and "no facts were labelled" is not the same claim as "no facts were missed".
+      const factLine = [];
+      factLine.push(
+        `事实完整性 ${
+          metrics.fact_completeness === null || metrics.fact_completeness === undefined
+            ? "不可测（未标注 required_facts）"
+            : formatScore(metrics.fact_completeness)
+        }`,
+      );
+      factLine.push(
+        `陈述正确性 ${
+          metrics.claim_correctness === null || metrics.claim_correctness === undefined
+            ? "不可测（未标注 forbidden_claims）"
+            : formatScore(metrics.claim_correctness)
+        }`,
+      );
+      const factSummary = document.createElement("div");
+      factSummary.className = "document-meta";
+      factSummary.textContent = factLine.join(" | ");
+      article.appendChild(factSummary);
+
+      // Traced to fact_id rather than shown as a bare count, so a miss can be looked up
+      // against the evidence that was supposed to support it.
+      if (metrics.missing_fact_ids?.length) {
+        const missing = document.createElement("div");
+        missing.className = "detail-alert";
+        missing.textContent = `遗漏事实: ${metrics.missing_fact_ids.join(" | ")}`;
+        article.appendChild(missing);
+      }
+
+      if (metrics.violated_claim_ids?.length) {
+        const violated = document.createElement("div");
+        violated.className = "detail-alert";
+        const detail = (metrics.claim_violations || [])
+          .filter((claim) => claim.violated)
+          .map(
+            (claim) =>
+              `${claim.claim_id}（命中 ${(claim.matched_anchors || []).join("+")}${
+                claim.contradicted_by?.length
+                  ? `, 与 ${claim.contradicted_by.join("/")} 矛盾`
+                  : ""
+              }）`,
+          );
+        violated.textContent = `违规陈述: ${
+          detail.length ? detail.join(" | ") : metrics.violated_claim_ids.join(" | ")
+        }`;
+        article.appendChild(violated);
+      }
+
+      if (metrics.unsupported_statements?.length) {
+        const unsupported = document.createElement("div");
+        unsupported.className = "detail-alert";
+        unsupported.textContent = `Unsupported: ${metrics.unsupported_statements.join(" | ")}`;
+        article.appendChild(unsupported);
+      }
     }
 
     if (item.llm_judge_metrics) {

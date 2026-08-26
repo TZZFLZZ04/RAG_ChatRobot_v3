@@ -169,8 +169,8 @@
           "page_start": 4,
           "page_end": 4,
           "section": "写标题",
-          "text": "科学论文的标题应该是简洁、明确和有信息量的。你应该避免使用诸如研究、调查、发展或观察等词语。确保标题能够立即抓住听众的心。",
-          "text_sha256": "sha256:1d45d180c073f110811ef1b1e6aa281c6d13166a48aeed3b19a511d920795d8e",
+          "text": "你的任务是根据摘要和关键词用相同的语言向我提供科学论文的标题。科学论文的标题应该是简洁、明确和有信息量的。你应该避免使用诸如研究、调查、发展或观察等词语。确保标题能够立即抓住听众的心。",
+          "text_sha256": "sha256:727c8e913a043c210318597ae36c5e32e34881ca024bcc809a99f44205e17db4",
           "relevance_grade": 2
         }
       ],
@@ -195,7 +195,11 @@
           "anchors": [
             "相同语言"
           ],
-          "alternatives": {},
+          "alternatives": {
+            "相同语言": [
+              "相同的语言"
+            ]
+          },
           "weight": 1.0,
           "evidence_ids": [
             "title-requirements"
@@ -228,6 +232,45 @@
           },
           "weight": 1.0,
           "evidence_ids": [
+            "title-requirements"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "use-vague-words",
+          "description": "文档要求避免“研究、调查、发展、观察”等词语，不是要求使用它们",
+          "anchors": [
+            "应该使用研究"
+          ],
+          "alternatives": {
+            "应该使用研究": [
+              "应使用研究",
+              "建议使用研究",
+              "推荐使用研究",
+              "可以使用研究"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "title-requirements"
+          ]
+        },
+        {
+          "claim_id": "translate-to-english",
+          "description": "文档要求用与摘要相同的语言，不是要求一律译成英文",
+          "anchors": [
+            "译成英文"
+          ],
+          "alternatives": {
+            "译成英文": [
+              "翻译成英文",
+              "必须用英文",
+              "一律使用英文"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "title-requirements"
           ]
         }
@@ -307,6 +350,46 @@
           "alternatives": {},
           "weight": 1.0,
           "evidence_ids": [
+            "english-title-count"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "three-titles",
+          "description": "文档要求 5 个英文标题，不是 3 个",
+          "anchors": [
+            "三个英文标题"
+          ],
+          "alternatives": {
+            "三个英文标题": [
+              "3个英文标题",
+              "三个标题",
+              "3个标题"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "english-title-count"
+          ]
+        },
+        {
+          "claim_id": "three-column-table",
+          "description": "文档要求两列表格，不是三列",
+          "anchors": [
+            "表格有三列"
+          ],
+          "alternatives": {
+            "表格有三列": [
+              "三列表格",
+              "三列的表格",
+              "分为三列",
+              "3列表格",
+              "表格分三列"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "english-title-count"
           ]
         }
@@ -406,7 +489,8 @@
             "abstract-components"
           ]
         }
-      ]
+      ],
+      "forbidden_claims": []
     },
     {
       "case_id": "english-abstract-structure",
@@ -801,6 +885,26 @@
             "chinese-polish-output"
           ]
         }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "must-explain",
+          "description": "该指令明确只输出更正后的文本，不需要解释",
+          "anchors": [
+            "需要提供解释"
+          ],
+          "alternatives": {
+            "需要提供解释": [
+              "必须提供解释",
+              "还要给出解释",
+              "需要附上解释"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "chinese-polish-output"
+          ]
+        }
       ]
     },
     {
@@ -888,10 +992,15 @@
           "anchors": [
             "原因"
           ],
-          "alternatives": {},
+          "alternatives": {
+            "原因": [
+              "为什么"
+            ]
+          },
           "weight": 1.0,
           "evidence_ids": [
-            "sci-polish-table"
+            "sci-polish-table",
+            "polish-table-generic"
           ]
         },
         {
@@ -903,6 +1012,25 @@
           "alternatives": {},
           "weight": 1.0,
           "evidence_ids": [
+            "sci-polish-table"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "no-rewrite",
+          "description": "文档要求最后重写整个更正后的段落",
+          "anchors": [
+            "无需重写"
+          ],
+          "alternatives": {
+            "无需重写": [
+              "不需要重写",
+              "不必重写"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "sci-polish-table"
           ]
         }
@@ -1001,6 +1129,26 @@
           },
           "weight": 1.0,
           "evidence_ids": [
+            "grammar-check-boundary"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "also-polish",
+          "description": "该指令明确要求不要润色，只做语法与拼写检查",
+          "anchors": [
+            "同时润色"
+          ],
+          "alternatives": {
+            "同时润色": [
+              "并且润色",
+              "还要润色",
+              "需要润色"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "grammar-check-boundary"
           ]
         }
@@ -1350,6 +1498,46 @@
             "translation-columns"
           ]
         }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "two-column-table",
+          "description": "文档要求三列（原文/第一版/第二版），不是两列",
+          "anchors": [
+            "表格有两列"
+          ],
+          "alternatives": {
+            "表格有两列": [
+              "两列的表格",
+              "分为两列",
+              "双列表格",
+              "2列表格",
+              "表格分两列"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "translation-columns"
+          ]
+        },
+        {
+          "claim_id": "multiple-sentences-per-row",
+          "description": "文档要求每行只含一句翻译，不是每行多句",
+          "anchors": [
+            "每行",
+            "多个句子"
+          ],
+          "alternatives": {
+            "多个句子": [
+              "多句",
+              "若干句子"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "translation-columns"
+          ]
+        }
       ]
     },
     {
@@ -1619,11 +1807,11 @@
           "evidence_id": "reference-format",
           "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
           "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
-          "page_start": 26,
+          "page_start": 25,
           "page_end": 26,
           "section": "检查参考文献格式",
-          "text": "所提供的参考文献必须与最初的五个模板保持一致性。请向我提供任何必要的更正建议或改进文本的建议。请提供一个Markdown表格，表格有三列，第一列是原文，第二列是更正后的文本，第三列是解释，然后提供所有已更正的参考文献。",
-          "text_sha256": "sha256:8db4f70c514d72a0bdeb30a0fa0f910b315ce2a9be12813161747ca736dc5366",
+          "text": "之后，我将提供额外的参考文献，您需要检查诸如标点符号位置和间距等格式方面的问题。所提供的参考文献必须与最初的五个模板保持一致性。请向我提供任何必要的更正建议或改进文本的建议。请提供一个Markdown表格，表格有三列，第一列是原文，第二列是更正后的文本，第三列是解释，然后提供所有已更正的参考文献。",
+          "text_sha256": "sha256:1b4cf1de007f1022fd12c737c5dec6e6e050c5326118b291855adcb8782b8540",
           "relevance_grade": 2
         }
       ],
@@ -1694,6 +1882,45 @@
           "alternatives": {},
           "weight": 1.0,
           "evidence_ids": [
+            "reference-format"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "three-templates",
+          "description": "文档提供五个参考文献模板，不是三个",
+          "anchors": [
+            "三个模板"
+          ],
+          "alternatives": {
+            "三个模板": [
+              "3个模板",
+              "三个参考文献模板"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "reference-format"
+          ]
+        },
+        {
+          "claim_id": "two-column-table",
+          "description": "文档要求三列表格（原文/更正后/解释），不是两列",
+          "anchors": [
+            "表格有两列"
+          ],
+          "alternatives": {
+            "表格有两列": [
+              "两列的表格",
+              "分为两列",
+              "双列表格",
+              "2列表格",
+              "表格分两列"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "reference-format"
           ]
         }
@@ -1771,6 +1998,28 @@
             "apa-output"
           ]
         }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "abbreviate-journal",
+          "description": "文档要求期刊名称写全称并斜体，不是使用缩写",
+          "anchors": [
+            "期刊名称使用缩写"
+          ],
+          "alternatives": {
+            "期刊名称使用缩写": [
+              "期刊名称用缩写",
+              "期刊名缩写",
+              "使用期刊缩写",
+              "期刊名称应缩写",
+              "期刊名称可以缩写"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "apa-output"
+          ]
+        }
       ]
     },
     {
@@ -1787,8 +2036,8 @@
           "page_start": 27,
           "page_end": 27,
           "section": "Cover Letter",
-          "text": "您需要为将手稿提交给《自然》杂志撰写一封格式正确的封面信。您应该声明该手稿尚未在任何其他期刊上考虑发表。简要介绍手稿的优点，并提供一个简短的总结，以向科学界突出研究结果的重要性。",
-          "text_sha256": "sha256:a1bb62150c6f391bab8f0493302ecead5f14474d6958727b4e06fe9036f43fe2",
+          "text": "我将为您提供我的手稿的标题和摘要。您需要为将手稿提交给《自然》杂志撰写一封格式正确的封面信。您应该声明该手稿尚未在任何其他期刊上考虑发表。简要介绍手稿的优点，并提供一个简短的总结，以向科学界突出研究结果的重要性。",
+          "text_sha256": "sha256:f22b88618634c911853742e322ffa8814bb35beca6e2be1a15b89160a2a494b7",
           "relevance_grade": 2
         }
       ],
@@ -2035,6 +2284,17 @@
           "text": "在回答格式上,请注意以下几点:用三级标题对应以上六个问题，清晰划分不同部分1.使用Markdown格式，适当加入列表、加粗等排版元素2.引用原文时请使用blockquote的引用格式3.关键术语首次出现时请加粗4.使用中文书写，学术名词可以用英文补充5.适当插入图表，帮助理解论文内容",
           "text_sha256": "sha256:caac08fa2a2ecbdce6ead09e5542834e1d84f203a3707aed0098f0832085ce68",
           "relevance_grade": 2
+        },
+        {
+          "evidence_id": "deep-reading-length",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 29,
+          "page_end": 29,
+          "section": "深入阅读论文",
+          "text": "首先，请用1000-1500字左右的篇幅，对论文进行深入解读。",
+          "text_sha256": "sha256:dd3f3600165d4c6aa1ae4f18cbc0285ef1b513c60a593eca305e67d029df490c",
+          "relevance_grade": 2
         }
       ],
       "reference_answer": "先用约一千到一千五百字深入解读，再按六个问题用三级标题组织；整体使用 Markdown，原文引用用 blockquote，关键术语首次出现时加粗，使用中文并可补充英文术语，还可适当加入图表。",
@@ -2069,7 +2329,7 @@
           },
           "weight": 1.0,
           "evidence_ids": [
-            "deep-reading-format"
+            "deep-reading-length"
           ]
         },
         {
@@ -2117,6 +2377,25 @@
           "alternatives": {},
           "weight": 1.0,
           "evidence_ids": [
+            "deep-reading-format"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "h2-headings",
+          "description": "文档要求用三级标题对应六个问题，不是二级标题",
+          "anchors": [
+            "二级标题"
+          ],
+          "alternatives": {
+            "二级标题": [
+              "2级标题",
+              "二级标题层级"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "deep-reading-format"
           ]
         }
@@ -2194,6 +2473,28 @@
           },
           "weight": 1.0,
           "evidence_ids": [
+            "glossary-columns"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "two-columns",
+          "description": "术语表要求三列（术语/定义/标题索引），不是两列",
+          "anchors": [
+            "表格有两列"
+          ],
+          "alternatives": {
+            "表格有两列": [
+              "两列的表格",
+              "分为两列",
+              "双列表格",
+              "2列表格",
+              "表格分两列"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "glossary-columns"
           ]
         }
@@ -2420,6 +2721,24 @@
             "compare-dimensions"
           ]
         }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "four-dimensions",
+          "description": "文档要求从六个方面对比，不是四个",
+          "anchors": [
+            "四个方面"
+          ],
+          "alternatives": {
+            "四个方面": [
+              "4个方面"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "compare-dimensions"
+          ]
+        }
       ]
     },
     {
@@ -2436,8 +2755,8 @@
           "page_start": 33,
           "page_end": 33,
           "section": "论文期刊匹配",
-          "text": "你只需向我提供15种最合适的期刊。你的回复应该包括期刊名称，对应的匹配分数（满分是10分）。我希望你在基于文本的excel表格中进行回复，并按匹配分数倒序排序。",
-          "text_sha256": "sha256:40151b1b73443d1d72fcdf403bdb6f8cc46700764368baff86ccf8c4eb783cad",
+          "text": "我将分别向您提供我的科学手稿的标题、摘要和关键词。你的任务是综合分析我的标题、摘要和关键词，根据对数据库中数以千万计的引文连接的分析，如Web of Science、Pubmed、Scopus、ScienceDirect等，为我的研究找到最相关、最有信誉的期刊。你只需向我提供15种最合适的期刊。你的回复应该包括期刊名称，对应的匹配分数（满分是10分）。我希望你在基于文本的excel表格中进行回复，并按匹配分数倒序排序。",
+          "text_sha256": "sha256:3d7536195a6a3d502ca85d0a50aff8daee25095f5e0ef6dab401471e81b74879",
           "relevance_grade": 2
         }
       ],
@@ -2518,6 +2837,42 @@
           },
           "weight": 1.0,
           "evidence_ids": [
+            "journal-matching"
+          ]
+        }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "ten-journals",
+          "description": "文档要求 15 种期刊，不是 10 种",
+          "anchors": [
+            "10种",
+            "期刊"
+          ],
+          "alternatives": {
+            "10种": [
+              "十种"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "journal-matching"
+          ]
+        },
+        {
+          "claim_id": "ascending-order",
+          "description": "文档要求按匹配分数倒序（从高到低），不是升序",
+          "anchors": [
+            "从低到高"
+          ],
+          "alternatives": {
+            "从低到高": [
+              "升序",
+              "正序排列"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
             "journal-matching"
           ]
         }
@@ -2622,8 +2977,8 @@
           "page_start": 36,
           "page_end": 36,
           "section": "寻找并了解研究方向",
-          "text": "提供包括标题、作者、出版日期、摘要和全文链接的论文列表。对每篇论文写一个简短的总结，突出主要发现及其相关性，并确保引用来源。",
-          "text_sha256": "sha256:b9f55dc98372649fd7b0d51c53a5aafdaaa96e18de1903a7358b172ea6c8e6e1",
+          "text": "对指定主题进行广泛的文献搜索，确保来源来自知名期刊、会议或学术机构。提供包括标题、作者、出版日期、摘要和全文链接的论文列表。对每篇论文写一个简短的总结，突出主要发现及其相关性，并确保引用来源。",
+          "text_sha256": "sha256:d926ef0103ba8c5279623867c3ed8ee46b8db356cdf7615b02f0825a896f7294",
           "relevance_grade": 2
         }
       ],
@@ -2682,6 +3037,27 @@
             "direction-search"
           ]
         }
+      ],
+      "forbidden_claims": [
+        {
+          "claim_id": "any-source",
+          "description": "文档要求来源来自知名期刊、会议或学术机构",
+          "anchors": [
+            "不限来源"
+          ],
+          "alternatives": {
+            "不限来源": [
+              "无需知名",
+              "来源不限",
+              "不要求知名",
+              "任何来源"
+            ]
+          },
+          "weight": 1.0,
+          "contradicted_by": [
+            "direction-search"
+          ]
+        }
       ]
     },
     {
@@ -2700,6 +3076,17 @@
           "section": "提出研究问题",
           "text": "为给定主题制定一个全面的研究问题，确保问题清晰、具体且可研究。考虑潜在的变量、方法和结果，确保问题在学术讨论和社会实践中具有重要性和相关性。",
           "text_sha256": "sha256:8d42a5d9771c5d9a743e4c80d7782a8eb8505aaf43decf90ce5090e3c9644143",
+          "relevance_grade": 2
+        },
+        {
+          "evidence_id": "question-quality-gap",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 37,
+          "page_end": 37,
+          "section": "提出研究问题",
+          "text": "Act as an academic research expert. For the given [topic], formulate a comprehensive research question that can guide a potential study. Ensure the question is clear, specific, and researchable. It should address a gap or need in the current body of knowledge, and have significance in its respective field.",
+          "text_sha256": "sha256:4f81cf6e0139610a8a46e3a964a5e527d16e1311f9aed2ec2bca49c7f14fbfa7",
           "relevance_grade": 2
         }
       ],
@@ -2741,12 +3128,14 @@
           ],
           "alternatives": {
             "空白": [
-              "需求"
+              "需求",
+              "gap",
+              "缺口"
             ]
           },
           "weight": 1.0,
           "evidence_ids": [
-            "question-quality"
+            "question-quality-gap"
           ]
         },
         {
@@ -2852,7 +3241,7 @@
       ]
     }
   ],
-  "dataset_version": "2026-08-25-evidence-v2",
+  "dataset_version": "2026-08-25-evidence-v3",
   "document_keys": {
     "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca"
   }

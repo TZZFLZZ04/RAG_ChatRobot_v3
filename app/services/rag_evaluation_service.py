@@ -17,6 +17,7 @@ from openai import APIConnectionError, APITimeoutError
 from app.core.config import Settings
 from app.core.exceptions import EmptyJudgeResponseError, ServiceUnavailableError
 from app.core.tracing import traced_span
+from app.rag.claims import score_claim_correctness
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
 from app.rag.abstention import score_abstention
@@ -45,6 +46,7 @@ from app.schemas.rag_eval import (
     RagLatencyMetricSummary,
     RagLlmJudgeMetricBundle,
     RagLlmJudgeMetricSummary,
+    RagForbiddenClaim,
     RagMetricBundle,
     RagMetricSummary,
     RagRequiredFact,
@@ -286,6 +288,7 @@ class RagEvaluationService:
                 expected_answer_contains=case.expected_answer_contains,
                 reference_answer=case.reference_answer,
                 required_facts=case.required_facts,
+                forbidden_claims=case.forbidden_claims,
             )
 
         # Scored for every case, not only unanswerable ones: refusing a question the corpus
@@ -426,6 +429,7 @@ class RagEvaluationService:
 
         return RagEvaluationSummary(
             dataset_name=dataset.dataset_name,
+            dataset_version=dataset.dataset_version,
             total_cases=len(case_results),
             top_k=summary_top_k,
             primary_label_level=primary_label_level,
@@ -573,6 +577,34 @@ class RagEvaluationService:
             fact_id for item in metric_bundles for fact_id in item.missing_fact_ids
         )
 
+        claim_scores = [
+            item.claim_correctness
+            for item in metric_bundles
+            if item.claim_correctness is not None
+        ]
+        claim_correctness = (
+            round(sum(claim_scores) / len(claim_scores), 6) if claim_scores else None
+        )
+        violated = Counter(
+            claim_id for item in metric_bundles for claim_id in item.violated_claim_ids
+        )
+        # Averaged over the same cases claim_correctness covers, so the gap compares like
+        # with like instead of contrasting a 31-case mean against a subset mean.
+        groundedness_on_claim_cases = [
+            item.groundedness_score
+            for item in metric_bundles
+            if item.claim_correctness is not None
+        ]
+        groundedness_gap = (
+            round(
+                sum(groundedness_on_claim_cases) / len(groundedness_on_claim_cases)
+                - claim_correctness,
+                6,
+            )
+            if claim_scores and claim_correctness is not None
+            else None
+        )
+
         return RagAnswerMetricSummary(
             case_count=case_count,
             fact_completeness=round(sum(fact_scores) / len(fact_scores), 6)
@@ -580,6 +612,10 @@ class RagEvaluationService:
             else None,
             fact_completeness_case_count=len(fact_scores),
             most_missed_fact_ids=[fact_id for fact_id, _ in missed.most_common(5)],
+            claim_correctness=claim_correctness,
+            claim_correctness_case_count=len(claim_scores),
+            violated_claim_ids=[claim_id for claim_id, _ in violated.most_common(5)],
+            groundedness_minus_claim_correctness=groundedness_gap,
             overall_answer_score=round(sum(item.overall_answer_score for item in metric_bundles) / case_count, 6),
             expected_term_recall=round(sum(expected_term_scores) / len(expected_term_scores), 6)
             if expected_term_scores
@@ -1580,6 +1616,7 @@ class RagEvaluationService:
         expected_answer_contains: list[str],
         reference_answer: str | None,
         required_facts: list[RagRequiredFact] | None = None,
+        forbidden_claims: list[RagForbiddenClaim] | None = None,
     ) -> RagAnswerMetricBundle:
         normalized_answer = normalize_search_text(answer)
         query_terms = extract_search_terms(query)
@@ -1626,12 +1663,22 @@ class RagEvaluationService:
             required_facts=required_facts or [],
             answer=answer,
         )
+        # The precision direction, on the same independent mechanism. Kept beside the
+        # term-based groundedness above rather than replacing it: the gap between the two is
+        # itself the §5.4(3) coupling diagnostic.
+        claim_result = score_claim_correctness(
+            forbidden_claims=forbidden_claims or [],
+            answer=answer,
+        )
 
         return RagAnswerMetricBundle(
             answer_present=bool(answer.strip()),
             fact_completeness=fact_result.completeness,
             missing_fact_ids=fact_result.missing_fact_ids,
             fact_coverage=[item.to_dict() for item in fact_result.facts],
+            claim_correctness=claim_result.correctness,
+            violated_claim_ids=claim_result.violated_claim_ids,
+            claim_violations=[item.to_dict() for item in claim_result.claims],
             expected_term_recall=round(expected_term_recall, 6) if expected_term_recall is not None else None,
             query_term_coverage=round(query_term_coverage, 6),
             groundedness_score=round(groundedness_score, 6),
