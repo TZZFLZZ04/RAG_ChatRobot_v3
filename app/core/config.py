@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     observability_tracing_enabled: bool = False
     observability_service_name: str | None = None
     observability_otlp_endpoint: str = "http://localhost:4318/v1/traces"
+    # Cloud tracing to LangSmith, off unless deliberately turned on. langchain activates its
+    # tracer purely from the ambient LANGCHAIN_TRACING_V2 / LANGSMITH_TRACING environment
+    # variables, so an inherited shell or CI variable is enough to start shipping queries,
+    # answers and retrieved source text to a third party with nothing in the code saying so.
+    # This flag makes the decision explicit and local: while it is False, startup clears
+    # those variables instead of trusting that nobody set them (proces.md §9.3, §9.7).
+    langsmith_tracing_enabled: bool = False
 
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
