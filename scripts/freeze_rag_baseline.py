@@ -58,7 +58,29 @@ def _nearest_rank_percentile(values: list[float], percentile: float) -> float:
     return float(ordered[index])
 
 
-def summarize_metric(values: list[float]) -> dict[str, Any]:
+def summarize_metric(values: list[float | None]) -> dict[str, Any]:
+    """Summarize one latency metric across runs.
+
+    A metric absent from every run (judge latency on judge-off runs) is reported as unmeasured
+    rather than raising, so it does not block freezing an otherwise complete baseline. A metric
+    present in only some runs still raises: that is a real inconsistency between runs, not an
+    intentionally absent measurement, and averaging across it would hide which runs contributed.
+    """
+    present = [value for value in values if value is not None]
+    if not present:
+        return {
+            "values_ms": [],
+            "mean_ms": None,
+            "sample_sigma_ms": None,
+            "measured_run_count": 0,
+            "run_count": len(values),
+            "note": "not measured in any run (expected for judge latency on judge-off runs)",
+        }
+    if len(present) != len(values):
+        raise ValueError(
+            f"Metric measured in only {len(present)} of {len(values)} runs; the runs are not "
+            "consistent, so a mean across them would hide which ones contributed."
+        )
     if len(values) < 2:
         raise ValueError("At least two values are required to calculate sample sigma.")
     metric_mean = mean(values)
@@ -124,20 +146,31 @@ def summarize_quality_metric(values: list[float | None]) -> dict[str, Any]:
     return entry
 
 
-def calculate_run_metrics(report: dict[str, Any]) -> dict[str, float]:
+def calculate_run_metrics(report: dict[str, Any]) -> dict[str, float | None]:
+    """Extract the latency figures a baseline records from one run.
+
+    Judge latency is None on a judge-off run, and §7.3.2 requires runs to be judge-off. So a
+    missing figure is carried as None rather than coerced: `float(None)` raised TypeError and
+    made a judge-off baseline impossible to freeze, which contradicted the very rule that says
+    the judge must not participate.
+
+    A metric that stays None across runs is reported as unmeasured by summarize_metric, not as
+    zero — a zero would read as "the judge took no time".
+    """
     latency_summary = report["summary"]["latency_metrics"]
-    metrics = {
-        name: float(latency_summary[source_name])
-        for name, source_name in SUMMARY_METRICS.items()
-    }
+    metrics: dict[str, float | None] = {}
+    for name, source_name in SUMMARY_METRICS.items():
+        value = latency_summary.get(source_name)
+        metrics[name] = float(value) if isinstance(value, (int, float)) else None
+
     product_values = [
         float(case["latency_metrics"]["retrieval_ms"])
-        + float(case["latency_metrics"]["answer_generation_ms"])
+        + float(case["latency_metrics"]["answer_generation_ms"] or 0.0)
         for case in report["case_results"]
+        if case.get("latency_metrics")
     ]
-    metrics["product_retrieval_answer_p95_ms"] = _nearest_rank_percentile(
-        product_values,
-        95,
+    metrics["product_retrieval_answer_p95_ms"] = (
+        _nearest_rank_percentile(product_values, 95) if product_values else None
     )
     return metrics
 
@@ -258,7 +291,9 @@ def build_baseline_artifact(
         name: summarize_quality_metric([run[name] for run in per_run_quality])
         for name in QUALITY_METRICS
     }
-    retrieval_sigma = metrics["retrieval_p95_ms"]["sample_sigma_ms"]
+    # Retrieval always runs, so this is present in practice; guarded because a None here would
+    # otherwise crash the comparison below with a TypeError that says nothing useful.
+    retrieval_sigma = metrics["retrieval_p95_ms"]["sample_sigma_ms"] or 0.0
     determinism = compare_deterministic_results(reports)
 
     return {
@@ -401,8 +436,14 @@ def run_once(args: argparse.Namespace) -> None:
     payload = {
         "dataset_path": args.dataset,
         "collection_id": args.collection_id,
+        # answer_mode stays "generate": the baseline's quality metrics include answer-side
+        # figures, and product latency is retrieval + answer_generation per case.
         "answer_mode": "generate",
-        "llm_judge_mode": "auto",
+        # Judge off by default (§7.3.2): it failed calibration and gates nothing, so making it
+        # mandatory here would tie every baseline to a component barred from the decision the
+        # baseline feeds -- and would triple the API cost of each run for numbers nobody may act
+        # on. Overridable for the observation-only case, which the report must then label.
+        "llm_judge_mode": args.llm_judge_mode,
         "persist": True,
     }
     started_at_iso = _utc_now()
@@ -499,6 +540,16 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--code-commit", required=True)
     run_parser.add_argument("--run-label", required=True)
     run_parser.add_argument("--metadata-output", required=True)
+    run_parser.add_argument(
+        "--llm-judge-mode",
+        choices=["off", "auto", "require"],
+        default="off",
+        help=(
+            "Default off per proces.md §7.3.2: the judge failed calibration and gates nothing, "
+            "so a baseline must not depend on it. Set to auto only to observe judge output, and "
+            "label such a report as not calibration-passing."
+        ),
+    )
 
     for command in ("analyze", "freeze"):
         command_parser = subparsers.add_parser(command)

@@ -257,6 +257,158 @@ def test_freezing_a_baseline_does_not_require_the_judge() -> None:
     assert validation["judge_count"] == 0
 
 
+def test_judge_latency_absent_does_not_break_metric_extraction() -> None:
+    """§7.3.2 requires judge-off runs, so a baseline must be freezable from one.
+
+    `float(None)` raised TypeError here, which made a judge-off baseline impossible to freeze —
+    the script contradicted the very rule saying the judge must not participate. Relaxing
+    _validate_run alone was not enough; the payload and the metric extraction both had to change.
+    """
+    from scripts.freeze_rag_baseline import calculate_run_metrics
+
+    report = {
+        "summary": {
+            "latency_metrics": {
+                "p95_retrieval_ms": 100.0,
+                "p95_query_embedding_ms": 50.0,
+                "p95_dense_search_ms": 10.0,
+                "p95_keyword_search_ms": 5.0,
+                "p95_answer_generation_ms": 200.0,
+                "p95_llm_judge_ms": None,
+                "p95_total_ms": 310.0,
+            }
+        },
+        "case_results": [
+            {"latency_metrics": {"retrieval_ms": 100.0, "answer_generation_ms": 200.0}}
+        ],
+    }
+
+    metrics = calculate_run_metrics(report)
+
+    assert metrics["llm_judge_p95_ms"] is None
+    assert metrics["product_retrieval_answer_p95_ms"] == 300.0
+
+
+def test_a_metric_missing_from_every_run_is_reported_not_raised() -> None:
+    from scripts.freeze_rag_baseline import summarize_metric
+
+    entry = summarize_metric([None, None, None])
+
+    assert entry["mean_ms"] is None
+    assert entry["measured_run_count"] == 0
+
+
+def test_a_metric_missing_from_only_some_runs_raises() -> None:
+    """Partial coverage is an inconsistency between runs, not an intentional absence.
+
+    Averaging across it would hide which runs contributed, which is the same failure as a mean
+    over 2 of 3 quality runs reading as a mean over all 3.
+    """
+    from scripts.freeze_rag_baseline import summarize_metric
+
+    with pytest.raises(ValueError, match="only 2 of 3"):
+        summarize_metric([100.0, None, 105.0])
+
+
+def test_the_run_subcommand_defaults_to_judge_off() -> None:
+    """The default is the §7.3.2-compliant one, so the compliant path needs no extra flag.
+
+    It also matters for cost: running the judge on 31 cases roughly triples the API calls of a
+    baseline run, for numbers that gate nothing.
+    """
+    from scripts.freeze_rag_baseline import build_parser
+
+    args = build_parser().parse_args(
+        [
+            "run",
+            "--dataset",
+            "d.json",
+            "--collection-id",
+            "c",
+            "--code-commit",
+            "abc",
+            "--run-label",
+            "run1",
+            "--metadata-output",
+            "tmp/run1.json",
+        ]
+    )
+
+    assert args.llm_judge_mode == "off"
+
+
+def test_a_judge_off_baseline_can_be_frozen_end_to_end() -> None:
+    """The property that matters, asserted on the whole artifact rather than one function."""
+    from scripts.freeze_rag_baseline import build_baseline_artifact
+
+    def make_report(offset: float) -> dict:
+        cases = [
+            {
+                "case_id": f"c{index}",
+                "answer": "a",
+                "llm_judge_metrics": None,
+                "primary_label_level": "evidence",
+                "source_metrics": {"source_match": 1.0},
+                "retrieved": [{"chunk_id": f"k{index}", "score": 0.9}],
+                "latency_metrics": {
+                    "retrieval_ms": 100.0 + offset,
+                    "answer_generation_ms": 200.0,
+                },
+            }
+            for index in range(31)
+        ]
+        return {
+            "summary": {
+                "latency_metrics": {
+                    "p95_retrieval_ms": 100.0 + offset,
+                    "p95_query_embedding_ms": 50.0,
+                    "p95_dense_search_ms": 10.0,
+                    "p95_keyword_search_ms": 5.0,
+                    "p95_answer_generation_ms": 200.0,
+                    "p95_llm_judge_ms": None,
+                    "p95_total_ms": 310.0 + offset,
+                },
+                "evidence_metrics": {
+                    "evidence_recall_at_k": 0.96,
+                    "evidence_precision_at_k": 0.5,
+                    "evidence_ndcg_at_k": 0.9,
+                    "retrieval_sufficiency": 0.967,
+                },
+                "answer_metrics": {
+                    "fact_completeness": 0.98,
+                    "claim_correctness": 1.0,
+                    "groundedness_score": 0.51,
+                },
+                "source_metrics": {"wrong_source_rate": 0.17},
+                "abstention_metrics": {"abstention_accuracy": 1.0},
+            },
+            "case_results": cases,
+        }
+
+    config = {"top_k": 20, "vector_backend": "milvus"}
+    metadata = [
+        {
+            "code_commit": "abc",
+            "workspace_fingerprint": "fp",
+            "dataset_sha256": "ds",
+            "config": config,
+            "report_id": f"r{index}",
+            "wall_seconds": 1.0,
+        }
+        for index in range(3)
+    ]
+
+    artifact = build_baseline_artifact(
+        reports=[make_report(0), make_report(2), make_report(4)],
+        run_metadata=metadata,
+    )
+
+    assert artifact["metrics"]["llm_judge_p95_ms"]["mean_ms"] is None
+    assert artifact["metrics"]["retrieval_p95_ms"]["sample_sigma_ms"] == 2.0
+    assert artifact["quality_metrics"]["evidence_recall_at_k"]["mean"] == 0.96
+    assert artifact["runs"][0]["success"]["judge_count"] == 0
+
+
 def test_an_incomplete_answer_run_is_still_rejected() -> None:
     """§8.4 requires 31/31; a baseline from a partial run sets the bar from survivors."""
     report = {
