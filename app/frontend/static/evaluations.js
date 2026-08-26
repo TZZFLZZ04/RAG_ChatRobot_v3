@@ -368,7 +368,26 @@ function renderActiveReport() {
     );
   }
   elements.evalSummaryGrid.appendChild(buildMetricCard("Source", formatScore(summary.source_metrics?.source_match), "source match"));
-  elements.evalSummaryGrid.appendChild(buildMetricCard("Latency", summary.latency_metrics?.avg_total_ms ? `${Number(summary.latency_metrics.avg_total_ms).toFixed(0)} ms` : "-", "avg total"));
+  // Two cards, not one. The judge is an offline grader that never runs in a user request, so
+  // labelling the judge-inclusive total simply "Latency" described a cost no user pays (§8.1).
+  elements.evalSummaryGrid.appendChild(
+    buildMetricCard(
+      "回答耗时",
+      summary.latency_metrics?.avg_answer_total_ms
+        ? `${Number(summary.latency_metrics.avg_answer_total_ms).toFixed(0)} ms`
+        : "-",
+      "检索+组装+生成，不含 Judge",
+    ),
+  );
+  elements.evalSummaryGrid.appendChild(
+    buildMetricCard(
+      "评测耗时",
+      summary.latency_metrics?.avg_total_ms
+        ? `${Number(summary.latency_metrics.avg_total_ms).toFixed(0)} ms`
+        : "-",
+      "含 Judge，非产品延迟",
+    ),
+  );
   elements.evalSummaryGrid.appendChild(buildMetricCard("Tokens", summary.token_usage?.avg_total_tokens ? Number(summary.token_usage.avg_total_tokens).toFixed(0) : "-", "avg total"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Answer", formatScore(summary.answer_metrics?.overall_answer_score), "heuristic"));
   elements.evalSummaryGrid.appendChild(buildMetricCard("Grounded", formatScore(summary.answer_metrics?.groundedness_score), "heuristic"));
@@ -417,7 +436,13 @@ function renderActiveReport() {
     const retrievalMetric = itemPrimaryDisplay.measurable
       ? `retrieval=${itemPrimaryDisplay.value}`
       : `retrieval=${itemPrimaryDisplay.value}（${itemPrimaryDisplay.note}）`;
-    meta.textContent = `primary=${itemPrimaryDisplay.level} | ${retrievalMetric} | source=${formatScore(item.source_metrics?.source_match)} | latency=${item.latency_metrics?.total_ms || "-"}ms | answer=${formatScore(item.answer_metrics?.overall_answer_score)} | judge=${formatScore(item.llm_judge_metrics?.overall_score)}`;
+    const answerMs = item.latency_metrics?.answer_total_ms;
+    const evalMs = item.latency_metrics?.total_ms;
+    const latencyText =
+      answerMs !== null && answerMs !== undefined
+        ? `answer=${answerMs}ms eval=${evalMs ?? "-"}ms`
+        : `eval=${evalMs ?? "-"}ms`;
+    meta.textContent = `primary=${itemPrimaryDisplay.level} | ${retrievalMetric} | source=${formatScore(item.source_metrics?.source_match)} | ${latencyText} | answer=${formatScore(item.answer_metrics?.overall_answer_score)} | judge=${formatScore(item.llm_judge_metrics?.overall_score)}`;
 
     article.appendChild(title);
     article.appendChild(meta);

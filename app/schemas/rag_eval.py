@@ -211,7 +211,12 @@ class RagEvidenceMetricBundle(BaseModel):
     retrieval_sufficiency: float | None = None
     matched_evidence_count: int
     sufficient_evidence_count: int
-    necessary_evidence_count: int
+    # None for reports written before this field existed, not 0. Zero would assert the case
+    # needed no evidence, which is a claim about the labels rather than about the report; the
+    # sufficiency denominator was simply not recorded then. Without a default, every report
+    # predating phase 6 fails validation — and `list_reports` skips unparseable files with
+    # only a log warning, so those runs silently disappear from the panel instead of erroring.
+    necessary_evidence_count: int | None = None
     total_evidence_count: int
     # Sufficiency is decided per group (OR within, AND across), so the group counts are
     # reported alongside it to make a shortfall traceable to which group was missed.
@@ -322,6 +327,15 @@ class RagSourceMetricBundle(BaseModel):
 
 
 class RagLatencyMetricBundle(BaseModel):
+    """Per-case timings, with the offline and user-facing costs kept apart (§8.1).
+
+    ``total_ms`` includes ``llm_judge_ms``, so it is the cost of *evaluating* a case, not the
+    cost of answering it. The judge never runs in a user request. The name is kept for
+    backward compatibility — every stored report carries it, including the frozen phase-2
+    baseline — but it must not be presented as product latency, which is what
+    ``answer_total_ms`` is for.
+    """
+
     retrieval_ms: float
     query_embedding_ms: float | None = None
     dense_search_ms: float | None = None
@@ -331,7 +345,21 @@ class RagLatencyMetricBundle(BaseModel):
     context_build_ms: float | None = None
     answer_generation_ms: float | None = None
     llm_judge_ms: float | None = None
+    # retrieval + context_build + answer_generation, judge excluded. The closest analogue of
+    # answering cost this pipeline can measure. None when no answer was produced, since there
+    # is then no answering cost — reporting the retrieval time alone would misattribute it.
+    answer_total_ms: float | None = None
+    # Evaluation total, judge included. See the class docstring.
     total_ms: float
+    # Structurally unmeasurable on this path, not merely absent (§8.5 route B): evaluation
+    # calls retrieval_service.retrieve and a one-shot llm.invoke directly, bypassing
+    # ChatService, so there is no stream to time a first token against and no request whose
+    # end-to-end duration means anything. Carried as an explicit None with a reason rather
+    # than omitted, because an absent field reads as "fine" — the D1 mistake. Real figures
+    # come from the Prometheus histograms in app/core/metrics.py.
+    user_total_ms: float | None = None
+    time_to_first_token_ms: float | None = None
+    unmeasurable_latency: dict[str, str] = Field(default_factory=dict)
 
 
 class RagTokenUsageBundle(BaseModel):
@@ -480,10 +508,19 @@ class RagLatencyMetricSummary(BaseModel):
     p50_llm_judge_ms: float | None = None
     p95_llm_judge_ms: float | None = None
     max_llm_judge_ms: float | None = None
+    # Judge excluded — the figure to quote when discussing answering cost. Kept beside the
+    # judge-inclusive totals below so a reader can see both rather than infer one from the
+    # other; §8.1 forbids presenting the judge-inclusive number as product latency.
+    avg_answer_total_ms: float | None = None
+    p50_answer_total_ms: float | None = None
+    p95_answer_total_ms: float | None = None
+    max_answer_total_ms: float | None = None
+    # Judge included: evaluation cost, not answering cost.
     avg_total_ms: float
     p50_total_ms: float
     p95_total_ms: float
     max_total_ms: float
+    unmeasurable_latency: dict[str, str] = Field(default_factory=dict)
 
 
 class RagTokenUsageSummary(BaseModel):

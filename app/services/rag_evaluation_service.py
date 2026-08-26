@@ -74,6 +74,23 @@ _MARKDOWN_ONLY_PATTERN = re.compile(r"[\s*#>_\-=`~|\[\]().]+")
 # no calibration behind it, so it must not be used as an acceptance gate.
 DEFAULT_GROUNDEDNESS_THRESHOLD = 0.35
 
+# Why two latency figures this pipeline cannot produce are still named in every report
+# (§8.5 route B). Evaluation calls retrieval_service.retrieve and a one-shot llm.invoke
+# directly, bypassing ChatService: nothing streams, so there is no first token to time, and
+# no request boundary whose duration would mean anything to a user. Stating the reason beats
+# omitting the field, because an omitted metric reads as "fine" rather than "not measured" —
+# the D1 mistake that made a source-only dataset report 0.00 as though it had scored zero.
+UNMEASURABLE_LATENCY_REASONS: dict[str, str] = {
+    "user_total_ms": (
+        "evaluation bypasses ChatService and issues a single non-streaming llm.invoke, so no "
+        "request boundary corresponds to a user's end-to-end wait; use the Prometheus "
+        "histograms in app/core/metrics.py instead"
+    ),
+    "time_to_first_token_ms": (
+        "the evaluation answer call is not streamed, so there is no first token to time"
+    ),
+}
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -309,6 +326,14 @@ class RagEvaluationService:
             notes=notes,
         )
         token_usage = answer_token_usage
+        # Two separate totals on purpose (§8.1). The judge is an offline grader that never
+        # runs in a user request, so folding its time into a single "total" would describe a
+        # cost no user pays — and that figure was being rendered as "Latency" in the panel.
+        answer_total_ms = (
+            retrieval_ms + (context_build_ms or 0.0) + (answer_generation_ms or 0.0)
+            if answer is not None
+            else None
+        )
         total_ms = (
             retrieval_ms
             + (context_build_ms or 0.0)
@@ -365,7 +390,11 @@ class RagEvaluationService:
                 if answer_generation_ms is not None
                 else None,
                 llm_judge_ms=round(llm_judge_ms, 3) if llm_judge_ms is not None else None,
+                answer_total_ms=round(answer_total_ms, 3)
+                if answer_total_ms is not None
+                else None,
                 total_ms=round(total_ms, 3),
+                unmeasurable_latency=dict(UNMEASURABLE_LATENCY_REASONS),
             ),
             token_usage=token_usage,
             notes=notes,
@@ -680,6 +709,11 @@ class RagEvaluationService:
             if item.llm_judge_ms is not None
         ]
         total_values = [item.total_ms for item in metric_bundles]
+        answer_total_values = [
+            item.answer_total_ms
+            for item in metric_bundles
+            if item.answer_total_ms is not None
+        ]
         phase_summary: dict[str, float | None] = {}
         for phase_name in (
             "query_embedding",
@@ -718,10 +752,23 @@ class RagEvaluationService:
             p50_llm_judge_ms=self._percentile(judge_values, 50) if judge_values else None,
             p95_llm_judge_ms=self._percentile(judge_values, 95) if judge_values else None,
             max_llm_judge_ms=round(max(judge_values), 3) if judge_values else None,
+            avg_answer_total_ms=self._average(answer_total_values)
+            if answer_total_values
+            else None,
+            p50_answer_total_ms=self._percentile(answer_total_values, 50)
+            if answer_total_values
+            else None,
+            p95_answer_total_ms=self._percentile(answer_total_values, 95)
+            if answer_total_values
+            else None,
+            max_answer_total_ms=round(max(answer_total_values), 3)
+            if answer_total_values
+            else None,
             avg_total_ms=self._average(total_values),
             p50_total_ms=self._percentile(total_values, 50),
             p95_total_ms=self._percentile(total_values, 95),
             max_total_ms=round(max(total_values), 3),
+            unmeasurable_latency=dict(UNMEASURABLE_LATENCY_REASONS),
         )
 
     def _aggregate_token_usage_summary(
