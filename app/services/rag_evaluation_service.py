@@ -51,6 +51,7 @@ from app.schemas.rag_eval import (
     RagMetricSummary,
     RagRequiredFact,
     RagRetrievedItem,
+    RagRunConfigSnapshot,
     RagSourceMetricBundle,
     RagSourceMetricSummary,
     RagTokenUsageBundle,
@@ -133,6 +134,7 @@ class RagEvaluationService:
         answer_mode: AnswerMode = "auto",
         llm_judge_mode: JudgeMode = "off",
         progress_callback: Callable[[int, int], None] | None = None,
+        experiment_label: str | None = None,
     ) -> RagEvaluationReport:
         case_results: list[RagEvaluationCaseResult] = []
         summary_top_k = top_k_override or dataset.default_top_k or self._configured_top_k()
@@ -164,6 +166,7 @@ class RagEvaluationService:
                 case_results=case_results,
                 summary_top_k=summary_top_k,
                 evaluated_at=evaluated_at,
+                experiment_label=experiment_label,
             ),
             case_results=case_results,
         )
@@ -420,6 +423,38 @@ class RagEvaluationService:
             notes.append("No chunks were retrieved for this query.")
         return notes
 
+    def _build_run_config_snapshot(
+        self, case_results: list[RagEvaluationCaseResult]
+    ) -> RagRunConfigSnapshot:
+        """Record what this run was configured with, so it can be compared to another run.
+
+        Reads from settings rather than guessing, and leaves a field absent when settings do
+        not carry it: a fabricated value would invent agreement with a baseline and defeat the
+        comparability check that exists to prevent exactly that.
+
+        The collection id comes from the results rather than settings, because it is a
+        per-case override; recording one value is only honest when every case used the same.
+        """
+        settings = self.settings
+        collection_ids = {
+            item.collection_id for item in case_results if item.collection_id
+        }
+        return RagRunConfigSnapshot(
+            vector_backend=getattr(settings, "vector_backend", None),
+            embedding_model=getattr(settings, "openai_embedding_model", None),
+            answer_model=getattr(settings, "openai_model", None),
+            milvus_collection=getattr(settings, "milvus_collection", None),
+            application_collection_id=(
+                collection_ids.pop() if len(collection_ids) == 1 else None
+            ),
+            chunk_size=getattr(settings, "rag_chunk_size", None),
+            chunk_overlap=getattr(settings, "rag_chunk_overlap", None),
+            hybrid_search=getattr(settings, "rag_use_hybrid_search", None),
+            rerank=getattr(settings, "rag_use_rerank", None),
+            max_context_chars=getattr(settings, "rag_max_context_chars", None),
+            context_max_chunks=getattr(settings, "rag_context_max_chunks", None),
+        )
+
     def _build_summary(
         self,
         *,
@@ -427,6 +462,7 @@ class RagEvaluationService:
         case_results: list[RagEvaluationCaseResult],
         summary_top_k: int,
         evaluated_at: str | None = None,
+        experiment_label: str | None = None,
     ) -> RagEvaluationSummary:
         chunk_metric_bundles = [item.chunk_metrics for item in case_results if item.chunk_metrics is not None]
         document_metric_bundles = [
@@ -461,6 +497,8 @@ class RagEvaluationService:
             dataset_version=dataset.dataset_version,
             total_cases=len(case_results),
             top_k=summary_top_k,
+            experiment_label=experiment_label,
+            run_config=self._build_run_config_snapshot(case_results),
             primary_label_level=primary_label_level,
             primary_metrics=self._aggregate_metric_summary(primary_metric_bundles)
             if primary_metric_bundles

@@ -542,6 +542,33 @@ class RagLlmJudgeMetricSummary(BaseModel):
     factual_consistency_score: float
 
 
+class RagRunConfigSnapshot(BaseModel):
+    """What the run was configured with, recorded so two reports can be compared at all.
+
+    Without this a report cannot describe itself: the release gate could not tell a genuine
+    quality regression from a run that simply used a different embedding model, backend or
+    chunk size, and would have to treat every comparison as unsafe. Field names match
+    ``scripts/freeze_rag_baseline.py``'s snapshot so a report and a frozen baseline line up
+    key for key.
+
+    Every field is optional because a value that was not recorded must stay absent rather than
+    default to something plausible — a fabricated value would invent agreement with the
+    baseline and silently defeat the comparability check.
+    """
+
+    vector_backend: str | None = None
+    embedding_model: str | None = None
+    answer_model: str | None = None
+    milvus_collection: str | None = None
+    application_collection_id: str | None = None
+    chunk_size: int | None = None
+    chunk_overlap: int | None = None
+    hybrid_search: bool | None = None
+    rerank: bool | None = None
+    max_context_chars: int | None = None
+    context_max_chunks: int | None = None
+
+
 class RagEvaluationSummary(BaseModel):
     dataset_name: str
     # Which label set produced these numbers. Comparing two reports is meaningless without
@@ -550,6 +577,9 @@ class RagEvaluationSummary(BaseModel):
     dataset_version: str | None = None
     total_cases: int
     top_k: int
+    # An optional label so a run can be identified by what was being tried (§9.6).
+    experiment_label: str | None = None
+    run_config: RagRunConfigSnapshot | None = None
     primary_label_level: str = "unavailable"
     primary_metrics: RagMetricSummary | None = None
     evidence_metrics: RagEvidenceMetricSummary | None = None

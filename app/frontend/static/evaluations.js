@@ -52,8 +52,41 @@ const elements = {
   evalDetailBody: document.getElementById("evalDetailBody"),
   evalSummaryGrid: document.getElementById("evalSummaryGrid"),
   evalCaseResults: document.getElementById("evalCaseResults"),
+  evalCompareSelect: document.getElementById("evalCompareSelect"),
+  evalCompareResult: document.getElementById("evalCompareResult"),
   evalToast: document.getElementById("evalToast"),
 };
+
+// Mirrors app/rag/regression_gate.py. Kept in sync by tests/test_web_page.py rather than by
+// hope: a threshold that drifts between the gate and the panel would show green here while CI
+// blocks, which is worse than having no panel comparison at all.
+const QUALITY_REGRESSION_TOLERANCE = 0.02;
+
+const COMPARABILITY_KEYS = [
+  "dataset_version",
+  "vector_backend",
+  "embedding_model",
+  "milvus_collection",
+  "application_collection_id",
+  "top_k",
+  "chunk_size",
+  "chunk_overlap",
+  "hybrid_search",
+  "rerank",
+];
+
+// [metric path, label, higher_is_better]
+const COMPARED_METRICS = [
+  [["evidence_metrics", "evidence_recall_at_k"], "证据召回", true],
+  [["evidence_metrics", "retrieval_sufficiency"], "检索充分性", true],
+  [["evidence_metrics", "evidence_ndcg_at_k"], "证据 nDCG", true],
+  [["answer_metrics", "fact_completeness"], "事实完整性", true],
+  [["answer_metrics", "claim_correctness"], "陈述正确性", true],
+  [["answer_metrics", "groundedness_score"], "groundedness", true],
+  [["source_metrics", "wrong_source_rate"], "错误来源率", false],
+  [["abstention_metrics", "accuracy"], "拒答准确率", true],
+  [["latency_metrics", "avg_answer_total_ms"], "回答耗时 (ms)", false],
+];
 
 function showToast(message, isError = false) {
   elements.evalToast.textContent = message;
@@ -302,6 +335,179 @@ function renderReportList() {
   });
 }
 
+function readMetric(summary, path) {
+  let node = summary;
+  for (const key of path) {
+    if (node === null || node === undefined) {
+      return null;
+    }
+    node = node[key];
+  }
+  return node === undefined ? null : node;
+}
+
+function comparabilityConfig(summary) {
+  // Only what the run actually recorded. A default here would invent agreement between two
+  // runs and make an unsafe comparison look safe.
+  const config = {};
+  if (summary?.dataset_version !== null && summary?.dataset_version !== undefined) {
+    config.dataset_version = summary.dataset_version;
+  }
+  if (summary?.top_k !== null && summary?.top_k !== undefined) {
+    config.top_k = summary.top_k;
+  }
+  const snapshot = summary?.run_config || {};
+  Object.keys(snapshot).forEach((key) => {
+    if (snapshot[key] !== null && snapshot[key] !== undefined) {
+      config[key] = snapshot[key];
+    }
+  });
+  return config;
+}
+
+function findIncomparableKeys(baselineSummary, candidateSummary) {
+  const baseline = comparabilityConfig(baselineSummary);
+  const candidate = comparabilityConfig(candidateSummary);
+  const differences = [];
+  COMPARABILITY_KEYS.forEach((key) => {
+    const inBaseline = key in baseline;
+    const inCandidate = key in candidate;
+    if (!inBaseline && !inCandidate) {
+      return;
+    }
+    if (baseline[key] !== candidate[key]) {
+      differences.push({ key, baseline: baseline[key], candidate: candidate[key] });
+    }
+  });
+  return differences;
+}
+
+function renderComparison() {
+  const container = elements.evalCompareResult;
+  if (!container) {
+    return;
+  }
+  container.innerHTML = "";
+
+  const candidate = state.activeReport;
+  const baselineId = elements.evalCompareSelect?.value;
+  if (!candidate || !baselineId) {
+    const hint = document.createElement("p");
+    hint.className = "workspace-header-copy";
+    hint.textContent = "选择一份基准报告后显示对比。";
+    container.appendChild(hint);
+    return;
+  }
+
+  const baselineEntry = state.reports.find((item) => item.report_id === baselineId);
+  if (!baselineEntry) {
+    return;
+  }
+  const baselineSummary = baselineEntry.summary;
+  const candidateSummary = candidate.report.summary;
+
+  // Comparability first, and it short-circuits. Rendering deltas beside "these runs are not
+  // comparable" would invite reading the deltas anyway — the same reason the CLI omits them.
+  const differences = findIncomparableKeys(baselineSummary, candidateSummary);
+  if (differences.length) {
+    const alert = document.createElement("div");
+    alert.className = "detail-alert";
+    alert.textContent =
+      "拒绝比较：以下配置不同，任何指标变化描述的是另一次测量，而不是质量变化。";
+    container.appendChild(alert);
+
+    const list = document.createElement("div");
+    list.className = "source-item";
+    list.textContent = differences
+      .map((item) => `${item.key}: 基准=${item.baseline ?? "未记录"} / 当前=${item.candidate ?? "未记录"}`)
+      .join(" | ");
+    container.appendChild(list);
+    return;
+  }
+
+  const table = document.createElement("div");
+  table.className = "eval-compare-table";
+  let regressions = 0;
+
+  COMPARED_METRICS.forEach(([path, label, higherIsBetter]) => {
+    const baselineValue = readMetric(baselineSummary, path);
+    const candidateValue = readMetric(candidateSummary, path);
+    const row = document.createElement("div");
+    row.className = "eval-compare-row";
+
+    if (
+      baselineValue === null ||
+      candidateValue === null ||
+      Number.isNaN(Number(baselineValue)) ||
+      Number.isNaN(Number(candidateValue))
+    ) {
+      // Not a pass. A metric nobody computed must not read as "no regression".
+      row.classList.add("eval-compare-unmeasurable");
+      row.textContent = `${label}: 不可测（基准=${baselineValue ?? "-"} / 当前=${candidateValue ?? "-"}）`;
+      table.appendChild(row);
+      return;
+    }
+
+    const delta = Number(candidateValue) - Number(baselineValue);
+    const isLatency = path[0] === "latency_metrics";
+    // Latency has no per-report sigma, so the panel does not claim a verdict on it — §8.4
+    // sets that bar from the baseline's repeated runs, which a single report cannot supply.
+    const regression = higherIsBetter ? -delta : delta;
+    const flagged = !isLatency && regression > QUALITY_REGRESSION_TOLERANCE;
+    if (flagged) {
+      row.classList.add("eval-compare-regressed");
+      regressions += 1;
+    } else if (!isLatency && regression < -QUALITY_REGRESSION_TOLERANCE) {
+      row.classList.add("eval-compare-improved");
+    }
+
+    const digits = isLatency ? 0 : 4;
+    const suffix = isLatency ? " ms" : "";
+    const note = isLatency ? "（需 2σ 判定，见冻结基线）" : flagged ? " 回归" : "";
+    row.textContent =
+      `${label}: ${Number(baselineValue).toFixed(digits)}${suffix} → ` +
+      `${Number(candidateValue).toFixed(digits)}${suffix} ` +
+      `(${delta >= 0 ? "+" : ""}${delta.toFixed(digits)}${suffix})${note}`;
+    table.appendChild(row);
+  });
+
+  const verdict = document.createElement("div");
+  verdict.className = regressions ? "detail-alert" : "source-item";
+  verdict.textContent = regressions
+    ? `${regressions} 项质量指标回归超过 ${QUALITY_REGRESSION_TOLERANCE}，按 §8.4 应阻止发布`
+    : `质量指标均未超过 ${QUALITY_REGRESSION_TOLERANCE} 容差`;
+  container.appendChild(verdict);
+  container.appendChild(table);
+}
+
+function renderCompareOptions() {
+  const select = elements.evalCompareSelect;
+  if (!select) {
+    return;
+  }
+  const previous = select.value;
+  select.innerHTML = "";
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "（不对比）";
+  select.appendChild(placeholder);
+
+  state.reports
+    .filter((item) => item.report_id !== state.selectedReportId)
+    .forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.report_id;
+      const label = item.summary?.experiment_label;
+      option.textContent = `${label ? `${label} · ` : ""}${formatDateTime(item.created_at)} · top_k=${item.summary?.top_k ?? "-"}`;
+      select.appendChild(option);
+    });
+
+  if (previous && state.reports.some((item) => item.report_id === previous)) {
+    select.value = previous;
+  }
+}
+
 function buildMetricCard(label, value, meta = "") {
   const article = document.createElement("article");
   article.className = "hero-stat-card eval-metric-card";
@@ -340,8 +546,23 @@ function renderActiveReport() {
   const summary = report.summary;
   elements.evalDetailEmptyState.classList.add("hidden");
   elements.evalDetailBody.classList.remove("hidden");
-  elements.evalDetailTitle.textContent = report.dataset_name;
-  elements.evalDetailMeta.textContent = `${formatDateTime(storedReport.created_at)} | ${storedReport.dataset_path} | answer=${storedReport.answer_mode} | judge=${storedReport.llm_judge_mode}`;
+  elements.evalDetailTitle.textContent = summary.experiment_label
+    ? `${report.dataset_name} · ${summary.experiment_label}`
+    : report.dataset_name;
+  // The config snapshot is part of the identity of a run, not trivia: two reports are only
+  // comparable when it matches, so it belongs where the reader sees the numbers (§9.6).
+  const config = summary.run_config || {};
+  const configParts = [
+    summary.dataset_version ? `labels=${summary.dataset_version}` : null,
+    config.vector_backend ? `backend=${config.vector_backend}` : null,
+    config.embedding_model ? `embed=${config.embedding_model}` : null,
+    config.chunk_size ? `chunk=${config.chunk_size}/${config.chunk_overlap ?? "-"}` : null,
+    `top_k=${summary.top_k}`,
+  ].filter(Boolean);
+  elements.evalDetailMeta.textContent =
+    `${formatDateTime(storedReport.created_at)} | ${storedReport.dataset_path} | ` +
+    `answer=${storedReport.answer_mode} | judge=${storedReport.llm_judge_mode} | ` +
+    configParts.join(" | ");
 
   elements.evalSummaryGrid.innerHTML = "";
   const primaryDisplay = getPrimaryMetricDisplay(summary);
@@ -558,6 +779,9 @@ function renderActiveReport() {
 
     elements.evalCaseResults.appendChild(article);
   });
+
+  renderCompareOptions();
+  renderComparison();
 }
 
 function updateRunButton() {
@@ -732,6 +956,10 @@ elements.evalDatasetSelect.addEventListener("change", (event) => {
 elements.evalRunForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   await runEvaluation();
+});
+
+elements.evalCompareSelect?.addEventListener("change", () => {
+  renderComparison();
 });
 
 elements.evalRefreshButton.addEventListener("click", async () => {

@@ -69,6 +69,13 @@ def build_argument_parser() -> argparse.ArgumentParser:
         default="off",
         help="LLM judge mode: off, auto, or require.",
     )
+    parser.add_argument(
+        "--experiment-label",
+        help=(
+            "Optional label recorded in the report, naming what this run was testing so two "
+            "reports can be told apart by intent rather than by timestamp."
+        ),
+    )
     return parser
 
 
@@ -86,6 +93,7 @@ def build_report(
     use_rerank_override: bool | None,
     answer_mode: str,
     llm_judge_mode: str,
+    experiment_label: str | None = None,
 ):
     retrieval_service = deps.get_retrieval_service()
     evaluation_service = RagEvaluationService(
@@ -100,6 +108,7 @@ def build_report(
         use_rerank_override=use_rerank_override,
         answer_mode=answer_mode,
         llm_judge_mode=llm_judge_mode,
+        experiment_label=experiment_label,
     )
 
 
@@ -117,6 +126,7 @@ def main() -> None:
         use_rerank_override=args.use_rerank,
         answer_mode=args.answer_mode,
         llm_judge_mode=args.llm_judge_mode,
+        experiment_label=args.experiment_label,
     )
 
     report_json = json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2)
