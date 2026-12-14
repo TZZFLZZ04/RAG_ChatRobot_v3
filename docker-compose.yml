@@ -31,7 +31,7 @@ services:
         RAG_CODE_COMMIT: ${RAG_CODE_COMMIT:-}
     container_name: chatrobot-worker
     restart: unless-stopped
-    command: celery -A app.workers.celery_app.celery_app worker --loglevel=INFO --pool=solo
+    command: python -m app.workers.start
     env_file:
       - .env
     environment:

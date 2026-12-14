@@ -228,6 +228,7 @@ def test_trusted_statement_requires_independent_speedup_and_refusal(runs, monkey
 @pytest.mark.parametrize("pending", ["unacked", "unacked_index", "ready", "priority"])
 def test_release_queue_checks_invisible_and_priority_deliveries(pending):
     from types import SimpleNamespace
+    from app.workers.start import require_idle_broker
 
     broker = SimpleNamespace(
         hlen=lambda key: int(key == pending),
@@ -236,6 +237,33 @@ def test_release_queue_checks_invisible_and_priority_deliveries(pending):
                              or key == b"evaluation\x06\x163" and pending == "priority"),
     )
     with pytest.raises(ValueError, match="pending"):
-        freeze.require_idle_broker(broker, "evaluation")
+        require_idle_broker(broker, "evaluation")
     pending = "empty"
-    freeze.require_idle_broker(broker, "evaluation")
+    require_idle_broker(broker, "evaluation")
+
+
+def test_release_image_checks_before_celery_consumes(monkeypatch):
+    from pathlib import Path
+
+    compose = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text()
+    assert "command: python -m app.workers.start" in compose
+    from app.workers import start
+
+    events = []
+
+    def blocked():
+        events.append("checked")
+        raise ValueError("pending")
+
+    monkeypatch.setattr(start, "worker_commit", lambda: "a" * 40)
+    monkeypatch.setattr(start, "check_broker", blocked)
+    monkeypatch.setattr(start.os, "execvp", lambda command, args: events.append(command))
+    with pytest.raises(ValueError, match="pending"):
+        start.main()
+    assert events == ["checked"]
+    monkeypatch.setattr(start, "check_broker", lambda: events.append("empty"))
+    start.main()
+    assert events == ["checked", "empty", "celery"]
+    monkeypatch.setattr(start, "worker_commit", lambda: None)
+    start.main()
+    assert events == ["checked", "empty", "celery", "celery"]

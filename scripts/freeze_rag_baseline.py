@@ -21,6 +21,7 @@ from app.core.path_utils import evaluation_report_path
 
 from app.rag.regression_gate import valid_number
 from app.rag.run_identity import workspace_fingerprint
+from app.workers.start import check_broker
 from scripts.release_validation import (
     _config_snapshot, _validate_run, load_dataset, require, run_metadata, validate_stored,
 )
@@ -362,29 +363,6 @@ def wait_for_task(task, timeout: float) -> dict:
                 last_progress = progress
         sleep(min(2, remaining))
     return task.get(propagate=True, timeout=timeout)
-
-
-def require_idle_broker(broker, queue: str) -> None:
-    """A Redis list alone misses deliveries that Kombu can restore on consumer startup."""
-    from kombu.transport.redis import Channel
-
-    unacked = broker.hlen(Channel.unacked_key)
-    indexed = broker.zcard(Channel.unacked_index_key)
-    keys = [queue.encode(), *((queue + Channel.sep + str(p)).encode()
-                              for p in Channel.priority_steps if p)]
-    ready = sum(broker.llen(key) for key in keys)
-    require(not (unacked or indexed or ready),
-            f"Release broker has pending messages: ready={ready}, unacked={unacked}, indexed={indexed}. "
-            "Keep workers stopped and select an isolated broker. Do not purge existing jobs.")
-
-
-def check_broker() -> None:
-    from redis import Redis
-
-    settings = get_settings()
-    broker = Redis.from_url(settings.effective_celery_broker_url, socket_timeout=5)
-    require_idle_broker(broker, settings.celery_ingestion_queue)
-    print("No pending or restorable messages in the release broker.", flush=True)
 
 
 def run_once(args: argparse.Namespace) -> None:
