@@ -627,11 +627,17 @@ python -m pytest tests -q -rs
 $env:RAG_CODE_COMMIT = git rev-parse HEAD
 docker compose --profile milvus up -d postgres redis etcd minio milvus
 docker compose build api worker
+python scripts/freeze_rag_baseline.py check-broker
+if ($LASTEXITCODE) { throw '存在旧任务或无法验证队列，禁止启动 Worker' }
+docker compose run --rm --no-deps worker python scripts/freeze_rag_baseline.py check-broker
+if ($LASTEXITCODE) { throw '容器队列未就绪' }
 docker compose --profile milvus up -d api worker
 docker compose exec -T worker python -c "from app.rag.run_identity import worker_commit,workspace_fingerprint; print(worker_commit(),workspace_fingerprint())"
 python -c "from app.rag.run_identity import workspace_fingerprint; print(workspace_fingerprint())"
 docker compose exec -T -e TEST_MILVUS_ENABLED=1 -e TEST_MILVUS_HOST=milvus worker python -m pytest tests/test_milvus_integration.py -q
 ```
+
+**启动 Worker 前必须隔离旧消息。** Redis 列表为空仍可能有未确认消息，消费者会自动恢复并触发模型费用。先停用其他投递端，宿主、API、Worker 使用同一个专用 Redis broker 库及独立结果库。在启动前分别核对宿主与 Compose 容器的配置，运行 `check-broker`。存在待办或未确认消息时保留原库，选择空库，勿清队列或恢复旧 Worker。检查是瞬时快照，不能取代独占队列。若使用本地独立服务名，下列命令中的 worker 替换为实际名称。
 
 核对两个指纹、提交、Redis 结果后端和 `CELERY_TASK_IGNORE_RESULT=false`。本轮固定 Milvus、4096 维 `qwen3-embedding-8b`、Top-K 20、上下文最多 12 块。现场确认逻辑集合包含 308 个唯一块、三份文档及强 `document_key`。不符时停止，勿自动重建。登录 `/evaluations` 检查提交、进度、打开和比较。
 

@@ -364,6 +364,29 @@ def wait_for_task(task, timeout: float) -> dict:
     return task.get(propagate=True, timeout=timeout)
 
 
+def require_idle_broker(broker, queue: str) -> None:
+    """A Redis list alone misses deliveries that Kombu can restore on consumer startup."""
+    from kombu.transport.redis import Channel
+
+    unacked = broker.hlen(Channel.unacked_key)
+    indexed = broker.zcard(Channel.unacked_index_key)
+    keys = [queue.encode(), *((queue + Channel.sep + str(p)).encode()
+                              for p in Channel.priority_steps if p)]
+    ready = sum(broker.llen(key) for key in keys)
+    require(not (unacked or indexed or ready),
+            f"Release broker has pending messages: ready={ready}, unacked={unacked}, indexed={indexed}. "
+            "Keep workers stopped and select an isolated broker. Do not purge existing jobs.")
+
+
+def check_broker() -> None:
+    from redis import Redis
+
+    settings = get_settings()
+    broker = Redis.from_url(settings.effective_celery_broker_url, socket_timeout=5)
+    require_idle_broker(broker, settings.celery_ingestion_queue)
+    print("No pending or restorable messages in the release broker.", flush=True)
+
+
 def run_once(args: argparse.Namespace) -> None:
     from app.workers.tasks import run_rag_evaluation_task
 
@@ -383,6 +406,7 @@ def run_once(args: argparse.Namespace) -> None:
                     config=_config_snapshot(settings, dataset_path=args.dataset, collection_id=args.collection_id))
     payload = dict(dataset_path=args.dataset, collection_id=args.collection_id, answer_mode="generate",
                    llm_judge_mode=args.llm_judge_mode, persist=True)
+    check_broker()
     started_at_iso = _utc_now()
     started_at = perf_counter()
     task = run_rag_evaluation_task.apply_async(
@@ -432,6 +456,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run and freeze a repeatable RAG latency baseline.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    subparsers.add_parser("check-broker", help="Check Redis before starting a release worker.")
     run_parser = subparsers.add_parser("run", help="Run one main or refusal evaluation through Celery.")
     run_parser.add_argument("--dataset", required=True)
     run_parser.add_argument("--collection-id", required=True)
@@ -455,7 +480,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
-    if args.command == "run":
+    if args.command == "check-broker":
+        check_broker()
+    elif args.command == "run":
         run_once(args)
     elif args.command == "analyze":
         analyze(args, persist=False)

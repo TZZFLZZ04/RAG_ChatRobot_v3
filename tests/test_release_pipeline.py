@@ -223,3 +223,19 @@ def test_trusted_statement_requires_independent_speedup_and_refusal(runs, monkey
     assert "query" not in json.dumps(proof)
     with pytest.raises(ValueError):
         statement(current, candidate, candidate, old, "a" * 40)
+
+
+@pytest.mark.parametrize("pending", ["unacked", "unacked_index", "ready", "priority"])
+def test_release_queue_checks_invisible_and_priority_deliveries(pending):
+    from types import SimpleNamespace
+
+    broker = SimpleNamespace(
+        hlen=lambda key: int(key == pending),
+        zcard=lambda key: int(key == pending),
+        llen=lambda key: int(key == b"evaluation" and pending == "ready"
+                             or key == b"evaluation\x06\x163" and pending == "priority"),
+    )
+    with pytest.raises(ValueError, match="pending"):
+        freeze.require_idle_broker(broker, "evaluation")
+    pending = "empty"
+    freeze.require_idle_broker(broker, "evaluation")
