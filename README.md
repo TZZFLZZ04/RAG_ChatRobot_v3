@@ -516,7 +516,7 @@ python scripts/run_rag_evaluation.py --dataset data/evals/sample_retrieval_eval.
 - `case_results[].llm_judge_metrics` 会保留 LLM judge 的 strengths、weaknesses 和 rationale
 - `--llm-judge-mode auto` 会在可用时执行 judge，不可用时跳过并写入 notes
 - `--llm-judge-mode require` 会把 judge 视为强约束，失败时直接报错
-- `RAG_EVAL_LLM_JUDGE_MODEL` 可单独指定 judge 使用的模型；为空时回退到 `OPENAI_MODEL`
+- 诊断用 `RAG_EVAL_LLM_JUDGE_MODEL` 须与回答模型不同，未配置时 auto 跳过 Judge。
 - `case_results` 会保留每个 query 的召回结果、答案、主指标和备注，便于排查失败 case
 
 ## 测试
@@ -593,7 +593,7 @@ $run = Invoke-RestMethod -Method Post `
   -Body '{
     "dataset_path": "sample_retrieval_eval.json",
     "answer_mode": "dataset",
-    "llm_judge_mode": "auto",
+    "llm_judge_mode": "off",
     "persist": true
   }'
 
@@ -603,3 +603,82 @@ Invoke-RestMethod `
 ```
 
 评估不再占用 API 请求线程，但必须保持 Redis 和 Celery Worker 运行。任务进度存储在 Celery 结果后端；如果设置 `CELERY_TASK_IGNORE_RESULT=true`，进度查询将不可用。
+
+## RAG 发布验收
+
+本轮单人标注，未评估标注者间一致性。主集 31 题均可答，拒答集另有 6 题不可答、6 题可答。主集的 `abstention_accuracy` 仅反映是否误拒可答题。独立拒答集须 12/12 有输出并计分，单列版本、分母、正确拒答、误拒、幻答、无输出。本轮没有为拒答集建立独立回归基线，不跨集合比较准确率。
+
+Judge 默认关闭，实际模型、评分和耗时均为空。诊断时单独记录实际模型。2026-08-25 v2 完整校准 10/15 一致（66.7%，未通过），详见 `judge_calibration_deepseek_v2_complete_20260825.json`。保留校准标准，Judge 分数与时间均不参与放行。规则评分可复算，模型生成有波动。
+
+| 验收项 | 通过条件 |
+| --- | --- |
+| 建立基线 | 同一干净提交、Worker 源码指纹、数据集版本与哈希、索引和配置。每轮 31/31，有效任务、报告均独立，召回顺序与分数一致。首三轮检索 P95 样本 σ 小于 100 ms 时补足五轮。 |
+| 独立候选未回归 | 证据召回、充分性、nDCG、事实完整性、陈述正确性、groundedness、回答或拒答决策准确率下降均不超过 0.02，错误来源率上升不超过 0.02。证据精度仅观察。检索和回答 P95 各自回退不超过基线 2σ。缺证、不可比、不可测、回归均阻止发布。 |
+| 提速已证明 | 独立保留原提速硬条件。与同口径优化前重复基线比较，检索 P95 均值改善须超过 2σ，按原冻结目标同时核对 20% 下限，且质量不过线。缺少对照时发布验收仍未完成。 |
+
+回答耗时直接读取 `p95_answer_total_ms`，包括检索、上下文组装和生成，不代表流式首字或 HTTP 全链路耗时。报告保留逐轮值、均值、样本 σ 和有效数。质量 σ 大于 0.02 时调查并记录原因，不调宽阈值。单次报告看板仅辅助对比。
+
+### 环境与费用
+
+从项目根目录使用 Python 3.11 与 PowerShell 7。`OPENAI_BASE_URL` 填 SDK 基址，通常以 `/v1` 结尾。`DATA_DIR`、`EVAL_DATA_DIR`、`EVAL_REPORT_DIR` 的相对路径锚定项目根，默认依次为 `data`、其下 `evals` 和 `reports`。宿主与容器须挂载同一份数据。镜像仅包含运行文件、迁移、测试和验收脚本。配置通过 `env_file` 注入。
+
+```powershell
+python -m pytest tests -q -rs
+$env:RAG_CODE_COMMIT = git rev-parse HEAD
+docker compose --profile milvus up -d postgres redis etcd minio milvus
+docker compose build api worker
+docker compose --profile milvus up -d api worker
+docker compose exec -T worker python -c "from app.rag.run_identity import worker_commit,workspace_fingerprint; print(worker_commit(),workspace_fingerprint())"
+python -c "from app.rag.run_identity import workspace_fingerprint; print(workspace_fingerprint())"
+docker compose exec -T -e TEST_MILVUS_ENABLED=1 -e TEST_MILVUS_HOST=milvus worker python -m pytest tests/test_milvus_integration.py -q
+```
+
+核对两个指纹、提交、Redis 结果后端和 `CELERY_TASK_IGNORE_RESULT=false`。本轮固定 Milvus、4096 维 `qwen3-embedding-8b`、Top-K 20、上下文最多 12 块。现场确认逻辑集合包含 308 个唯一块、三份文档及强 `document_key`。不符时停止，勿自动重建。登录 `/evaluations` 检查提交、进度、打开和比较。
+
+**下列步骤需先批准外发问题和召回文本及模型预算。** 先在 Worker 用 `python scripts/check_embedding_collection.py` 验证端点，再以一题测试生成。三轮基线加独立候选为 124 主集题次，拒答另计 12 题次。补到五轮时共 198 题次，另计探测、样本和重试。每轮完成后复核再投下一轮。超时只停止等待，按任务 ID 确认后台状态，禁止重投补位。
+
+```powershell
+$collection = Read-Host '输入现场核验的逻辑集合 ID'
+$batch = Join-Path tmp ([guid]::NewGuid().ToString())
+$main = 'deepseek_academic_prompts_eval.json'
+function Invoke-EvaluationRound([string]$label, [string]$dataset) {
+    python scripts/freeze_rag_baseline.py run --dataset $dataset --collection-id $collection --code-commit $env:RAG_CODE_COMMIT --run-label $label --metadata-output (Join-Path $batch "$label.json") --timeout 1800
+    if ($LASTEXITCODE) { throw "评测失败，停止后续投递" }
+}
+Invoke-EvaluationRound r1 $main
+Invoke-EvaluationRound r2 $main
+Invoke-EvaluationRound r3 $main
+$inputs = @('--metadata', "$batch/r1.json", '--metadata', "$batch/r2.json", '--metadata', "$batch/r3.json")
+python scripts/freeze_rag_baseline.py analyze @inputs
+```
+
+若 `extend_to_five_runs` 为真，另跑 `r4` 和 `r5`，执行 `$inputs += @('--metadata', "$batch/r4.json", '--metadata', "$batch/r5.json")` 后重新分析。确认检索确定性与波动后写新文件，旧材料保持原样。
+
+```powershell
+$baseline = Join-Path $batch 'baseline.json'
+python scripts/freeze_rag_baseline.py freeze @inputs --output $baseline
+if ($LASTEXITCODE) { throw '基线冻结失败' }
+Invoke-EvaluationRound candidate $main
+Invoke-EvaluationRound refusal 'deepseek_refusal_eval.json'
+function Get-EvaluationReport([string]$label) {
+    $id = (Get-Content -Raw "$batch/$label.json" | ConvertFrom-Json).report_id
+    $dir = python -c "from app.core.config import get_settings; print(get_settings().eval_report_dir)"
+    Join-Path $dir "$id.json"
+}
+$candidate = Get-EvaluationReport candidate
+$refusal = Get-EvaluationReport refusal
+python scripts/check_release_gate.py --baseline $baseline --candidate $candidate --json
+if ($LASTEXITCODE) { throw '候选未通过回归门禁' }
+```
+
+### GitHub Actions 信任边界
+
+`offline.yml` 在托管 runner 做 Python 3.11 依赖检查、离线回归、前端契约与合成闭环。稀疏检出排除数据目录，私有 PDF、标签和历史报告相关测试须在可信本机补跑。历史提交已有数据文件，公开仓库前须另做历史审查，稀疏检出不能清除 Git 历史。
+
+真实报告留在可信本机。签名者需审核数据来源、索引一致性、波动解释、页面与本地测试结果。准备仓库外的 OpenSSL 签名私钥及对应 PEM 公钥。`$reference` 为同口径优化前祖先提交生成的独立新格式基线，旧阶段 2 基线不适用。以下签名命令复用 CLI 的完整判定，并额外核验拒答集、源码和提速对照。
+
+```powershell
+python scripts/release_attestation.py sign --baseline $baseline --candidate $candidate --refusal $refusal --reference $reference --private-key $privateKey
+```
+
+仅把输出的 `evidence` 和 `signature` 交给 `Release acceptance` 手动工作流。仓库管理员需限制 `release` 环境和分支、保护工作流文件，设置环境变量 `RAG_RELEASE_PUBLIC_KEY` 为 PEM 公钥，将离线测试和当前 SHA 的 `acceptance` 成功设为合并及发布所需检查。缺少有效签名、受保护引用、离线通过记录或匹配 SHA 均阻断。签名证明受信持钥者对摘要背书，不能独立证明私有输入的真实性。工作流不自动发布。
