@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import re
 
 from app.core.config import Settings
 
@@ -52,3 +53,16 @@ def resolve_document_storage_path(path_value: str | Path, settings: Settings) ->
 
 def build_document_storage_path(stored_name: str) -> str:
     return (Path("raw") / stored_name).as_posix()
+
+
+def evaluation_path(root: Path, relative: str) -> Path:
+    path = (root / relative).resolve()
+    if PureWindowsPath(relative).anchor or ".." in PureWindowsPath(relative).parts or root.resolve() not in path.parents:
+        raise ValueError("Evaluation file must stay within its configured directory.")
+    return path
+
+
+def evaluation_report_path(settings: Settings, report_id: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", report_id):
+        raise ValueError("Invalid evaluation report ID.")
+    return evaluation_path(settings.eval_report_dir, f"{report_id}.json")

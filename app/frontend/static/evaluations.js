@@ -64,6 +64,12 @@ const QUALITY_REGRESSION_TOLERANCE = 0.02;
 
 const COMPARABILITY_KEYS = [
   "dataset_version",
+  "dataset_sha256",
+  "answer_mode",
+  "answer_model",
+  "endpoint_sha256",
+  "max_context_chars",
+  "context_max_chunks",
   "vector_backend",
   "embedding_model",
   "milvus_collection",
@@ -84,8 +90,9 @@ const COMPARED_METRICS = [
   [["answer_metrics", "claim_correctness"], "陈述正确性", true],
   [["answer_metrics", "groundedness_score"], "groundedness", true],
   [["source_metrics", "wrong_source_rate"], "错误来源率", false],
-  [["abstention_metrics", "accuracy"], "拒答准确率", true],
-  [["latency_metrics", "avg_answer_total_ms"], "回答耗时 (ms)", false],
+  [["abstention_metrics", "abstention_accuracy"], "回答或拒答决策准确率", true],
+  [["latency_metrics", "p95_answer_total_ms"], "回答 P95", false],
+  [["latency_metrics", "p95_retrieval_ms"], "检索 P95", false],
 ];
 
 function showToast(message, isError = false) {
@@ -298,6 +305,7 @@ function renderDatasetOptions() {
     state.selectedDatasetPath = state.datasets[0].dataset_path;
   }
   elements.evalDatasetSelect.value = state.selectedDatasetPath || "";
+  updateRunButton();
 }
 
 function renderReportList() {
@@ -372,10 +380,7 @@ function findIncomparableKeys(baselineSummary, candidateSummary) {
   COMPARABILITY_KEYS.forEach((key) => {
     const inBaseline = key in baseline;
     const inCandidate = key in candidate;
-    if (!inBaseline && !inCandidate) {
-      return;
-    }
-    if (baseline[key] !== candidate[key]) {
+    if (!inBaseline || !inCandidate || baseline[key] === "" || baseline[key] !== candidate[key]) {
       differences.push({ key, baseline: baseline[key], candidate: candidate[key] });
     }
   });
@@ -413,7 +418,7 @@ function renderComparison() {
     const alert = document.createElement("div");
     alert.className = "detail-alert";
     alert.textContent =
-      "拒绝比较：以下配置不同，任何指标变化描述的是另一次测量，而不是质量变化。";
+      "拒绝比较，以下配置缺失或不一致。";
     container.appendChild(alert);
 
     const list = document.createElement("div");
@@ -428,6 +433,7 @@ function renderComparison() {
   const table = document.createElement("div");
   table.className = "eval-compare-table";
   let regressions = 0;
+  let unmeasurable = 0;
 
   COMPARED_METRICS.forEach(([path, label, higherIsBetter]) => {
     const baselineValue = readMetric(baselineSummary, path);
@@ -436,12 +442,11 @@ function renderComparison() {
     row.className = "eval-compare-row";
 
     if (
-      baselineValue === null ||
-      candidateValue === null ||
-      Number.isNaN(Number(baselineValue)) ||
-      Number.isNaN(Number(candidateValue))
+      !Number.isFinite(baselineValue) || !Number.isFinite(candidateValue) ||
+      baselineValue < 0 || candidateValue < 0
     ) {
       // Not a pass. A metric nobody computed must not read as "no regression".
+      unmeasurable += 1;
       row.classList.add("eval-compare-unmeasurable");
       row.textContent = `${label}: 不可测（基准=${baselineValue ?? "-"} / 当前=${candidateValue ?? "-"}）`;
       table.appendChild(row);
@@ -453,11 +458,12 @@ function renderComparison() {
     // Latency has no per-report sigma, so the panel does not claim a verdict on it — §8.4
     // sets that bar from the baseline's repeated runs, which a single report cannot supply.
     const regression = higherIsBetter ? -delta : delta;
-    const flagged = !isLatency && regression > QUALITY_REGRESSION_TOLERANCE;
+    const epsilon = 1e-9 * Math.max(1, baselineValue, candidateValue);
+    const flagged = !isLatency && regression > QUALITY_REGRESSION_TOLERANCE + epsilon;
     if (flagged) {
       row.classList.add("eval-compare-regressed");
       regressions += 1;
-    } else if (!isLatency && regression < -QUALITY_REGRESSION_TOLERANCE) {
+    } else if (!isLatency && regression < -QUALITY_REGRESSION_TOLERANCE - epsilon) {
       row.classList.add("eval-compare-improved");
     }
 
@@ -472,10 +478,8 @@ function renderComparison() {
   });
 
   const verdict = document.createElement("div");
-  verdict.className = regressions ? "detail-alert" : "source-item";
-  verdict.textContent = regressions
-    ? `${regressions} 项质量指标回归超过 ${QUALITY_REGRESSION_TOLERANCE}，按 §8.4 应阻止发布`
-    : `质量指标均未超过 ${QUALITY_REGRESSION_TOLERANCE} 容差`;
+  verdict.className = regressions || unmeasurable ? "detail-alert" : "source-item";
+  verdict.textContent = `单次报告对比，${regressions} 项质量回归，${unmeasurable} 项不可测。发布须核验完整报告及冻结基线。`;
   container.appendChild(verdict);
   container.appendChild(table);
 }
@@ -820,9 +824,22 @@ function wait(milliseconds) {
 }
 
 async function pollEvaluationTask(taskId) {
+  const deadline = performance.now() + 30 * 60 * 1000;
   while (state.running && state.activeTask?.task_id === taskId) {
     await wait(1200);
-    const task = await request(`${apiPrefix}/evaluations/rag/runs/${encodeURIComponent(taskId)}`);
+    const remaining = Math.floor(deadline - performance.now());
+    const timeoutMessage = `任务 ${taskId} 等待超时，请先检查 Worker 状态再重新提交。`;
+    if (remaining <= 0) {
+      throw new Error(timeoutMessage);
+    }
+    const task = await request(`${apiPrefix}/evaluations/rag/runs/${encodeURIComponent(taskId)}`, {
+      signal: AbortSignal.timeout(remaining),
+    }).catch((error) => {
+      if (error.name === "TimeoutError") {
+        throw new Error(timeoutMessage);
+      }
+      throw error;
+    });
     renderRunProgress(task);
     if (task.status === "completed") {
       return task;

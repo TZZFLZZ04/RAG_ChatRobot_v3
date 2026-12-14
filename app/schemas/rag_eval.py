@@ -556,6 +556,11 @@ class RagRunConfigSnapshot(BaseModel):
     baseline and silently defeat the comparability check.
     """
 
+    endpoint_sha256: str | None = None
+    dataset_sha256: str | None = None
+    answer_mode: str | None = None
+    judge_mode: str | None = None
+    judge_model: str | None = None
     vector_backend: str | None = None
     embedding_model: str | None = None
     answer_model: str | None = None
@@ -633,6 +638,9 @@ class RagEvaluationRunRequest(BaseModel):
 
 
 class RagEvaluationStoredReport(BaseModel):
+    task_id: str | None = None
+    code_commit: str | None = None
+    workspace_fingerprint: str | None = None
     report_id: str
     report_filename: str
     dataset_path: str

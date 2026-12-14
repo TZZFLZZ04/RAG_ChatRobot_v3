@@ -17,6 +17,7 @@ from openai import APIConnectionError, APITimeoutError
 from app.core.config import Settings
 from app.core.exceptions import EmptyJudgeResponseError, ServiceUnavailableError
 from app.core.tracing import traced_span
+from app.rag.run_identity import config_snapshot, effective_search
 from app.rag.claims import score_claim_correctness
 from app.rag.context import build_answer_context
 from app.rag.evidence import EvidenceMatch, match_evidence_against_chunks
@@ -157,17 +158,20 @@ class RagEvaluationService:
                 progress_callback(completed_cases, total_cases)
 
         evaluated_at = _utc_now()
+        summary = self._build_summary(
+            dataset=dataset, case_results=case_results, summary_top_k=summary_top_k,
+            evaluated_at=evaluated_at, experiment_label=experiment_label,
+        )
+        snapshot = summary.run_config
+        effective_search(snapshot, dataset, use_hybrid_search_override, use_rerank_override)
+        snapshot.answer_mode = answer_mode
+        snapshot.judge_mode = llm_judge_mode
+        snapshot.judge_model = summary.judge_provenance.judge_model if summary.judge_provenance else None
         return RagEvaluationReport(
             dataset_name=dataset.dataset_name,
             description=dataset.description,
             evaluated_at=evaluated_at,
-            summary=self._build_summary(
-                dataset=dataset,
-                case_results=case_results,
-                summary_top_k=summary_top_k,
-                evaluated_at=evaluated_at,
-                experiment_label=experiment_label,
-            ),
+            summary=summary,
             case_results=case_results,
         )
 
@@ -439,21 +443,7 @@ class RagEvaluationService:
         collection_ids = {
             item.collection_id for item in case_results if item.collection_id
         }
-        return RagRunConfigSnapshot(
-            vector_backend=getattr(settings, "vector_backend", None),
-            embedding_model=getattr(settings, "openai_embedding_model", None),
-            answer_model=getattr(settings, "openai_model", None),
-            milvus_collection=getattr(settings, "milvus_collection", None),
-            application_collection_id=(
-                collection_ids.pop() if len(collection_ids) == 1 else None
-            ),
-            chunk_size=getattr(settings, "rag_chunk_size", None),
-            chunk_overlap=getattr(settings, "rag_chunk_overlap", None),
-            hybrid_search=getattr(settings, "rag_use_hybrid_search", None),
-            rerank=getattr(settings, "rag_use_rerank", None),
-            max_context_chars=getattr(settings, "rag_max_context_chars", None),
-            context_max_chunks=getattr(settings, "rag_context_max_chunks", None),
-        )
+        return config_snapshot(settings, collection_ids.pop() if len(collection_ids) == 1 else None)
 
     def _build_summary(
         self,

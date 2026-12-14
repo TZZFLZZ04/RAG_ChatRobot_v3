@@ -26,9 +26,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.rag.regression_gate import (  # noqa: E402
     GateOutcome,
+    check_comparability,
+    valid_number,
     GateResult,
     evaluate_release_gate,
 )
+
+
+from scripts.freeze_rag_baseline import QUALITY_METRICS, summarize_metric, summarize_quality_metric
+from scripts.release_validation import require, validate_stored
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -42,7 +48,6 @@ def candidate_config(report: dict[str, Any]) -> dict[str, Any]:
     would invent agreement with the baseline and defeat the comparability check.
     """
     summary = report["summary"]
-    cases = report.get("case_results") or []
     config: dict[str, Any] = {}
 
     if summary.get("dataset_version") is not None:
@@ -55,12 +60,6 @@ def candidate_config(report: dict[str, Any]) -> dict[str, Any]:
         if value is not None:
             config[key] = value
 
-    if "application_collection_id" not in config:
-        collection_ids = {
-            case.get("collection_id") for case in cases if case.get("collection_id")
-        }
-        if len(collection_ids) == 1:
-            config["application_collection_id"] = collection_ids.pop()
     return config
 
 
@@ -99,10 +98,8 @@ def baseline_view(baseline: dict[str, Any]) -> tuple[dict[str, Any], dict[str, f
     """Split a frozen baseline into config, gated metrics and per-metric sigmas."""
     traceability = baseline.get("traceability") or {}
     config = dict(traceability.get("config") or {})
-    # dataset_version lives beside the config in newer baselines; older ones lack it entirely,
-    # and check_comparability treats absent-on-both-sides as no difference.
-    if traceability.get("dataset_version") is not None:
-        config["dataset_version"] = traceability["dataset_version"]
+    for key in ("dataset_version", "dataset_sha256"):
+        config[key] = traceability.get(key)
 
     quality = dict(baseline.get("quality_metrics") or {})
     metrics: dict[str, float | None] = {
@@ -165,6 +162,61 @@ def render(result: GateResult) -> None:
         )
 
 
+def validate_candidate(baseline: dict, stored: dict) -> dict:
+    require(baseline.get("schema_version") == 2, "Expected a current baseline.")
+    candidate = validate_stored(stored)
+    require(candidate["success"]["case_count"] == 31, "Expected main dataset.")
+    trace = baseline["traceability"]
+    require(trace["code_commit"] == candidate["code_commit"] and
+            trace["workspace_fingerprint"] == candidate["workspace_fingerprint"],
+            "Candidate and baseline must use the same release build.")
+    validate_baseline(baseline)
+    for key in ("report_id", "task_id", "report_sha256"):
+        require(candidate[key] not in {r[key] for r in baseline["runs"]}, f"Reused {key}.")
+    return candidate
+
+
+def validate_baseline(baseline: dict) -> None:
+    require(baseline.get("schema_version") == 2, "Expected a current baseline.")
+    runs = baseline["runs"]
+    n = len(runs)
+    require(n >= 3 and baseline["run_count"] == n and baseline["determinism"]["consistent"] is True,
+            "Insufficient or inconsistent runs.")
+    for key in ("report_id", "task_id", "report_sha256"):
+        ids = {run[key] for run in runs}
+        require(len(ids) == n and all(ids), f"Missing or reused {key}.")
+    for run in runs:
+        success = run["success"]
+        require(success["case_count"] == success["answer_count"] == success["abstention"]["scored_case_count"] == 31,
+                "Incomplete baseline run.")
+    for key in QUALITY_METRICS:
+        entry = baseline["quality_metrics"][key]
+        values = entry["values"]
+        require(len(values) == n and all(valid_number(v) and v <= 1 for v in values) and
+                entry == summarize_quality_metric(values), f"Invalid quality statistics for {key}.")
+    for key in ("retrieval_p95_ms", "product_retrieval_answer_p95_ms"):
+        entry = baseline["metrics"][key]
+        values = [run["metrics"][key] for run in runs]
+        require(entry == summarize_metric(values) and valid_number(entry["sample_sigma_ms"]),
+                f"Invalid latency statistics for {key}.")
+    if n < 5:
+        from statistics import stdev
+        require(stdev(baseline["metrics"]["retrieval_p95_ms"]["values_ms"][:3]) >= 100,
+                "Five runs required by initial retrieval sigma.")
+
+
+def compare(baseline: dict, candidate: dict) -> GateResult:
+    report = candidate.get("report", candidate)
+    config, metrics, sigmas = baseline_view(baseline)
+    current = candidate_config(report)
+    if not check_comparability(baseline_config=config, candidate_config=current):
+        validate_candidate(baseline, candidate)
+    return evaluate_release_gate(
+        baseline_config=config, candidate_config=current, baseline_metrics=metrics,
+        candidate_metrics=candidate_metrics(report), baseline_sigmas=sigmas,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--baseline", required=True)
@@ -172,18 +224,12 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="emit the verdict as JSON")
     args = parser.parse_args()
 
-    baseline = load_json(Path(args.baseline))
-    candidate_report = load_json(Path(args.candidate))
-    report = candidate_report.get("report", candidate_report)
-
-    config, metrics, sigmas = baseline_view(baseline)
-    result = evaluate_release_gate(
-        baseline_config=config,
-        candidate_config=candidate_config(report),
-        baseline_metrics=metrics,
-        candidate_metrics=candidate_metrics(report),
-        baseline_sigmas=sigmas,
-    )
+    try:
+        result = compare(load_json(Path(args.baseline)), load_json(Path(args.candidate)))
+    except (ValueError, TypeError, KeyError, OSError, ArithmeticError, AttributeError) as exc:
+        # Never log raw validation inputs (queries and retrieved passages).
+        message = str(exc) if type(exc) is ValueError else type(exc).__name__
+        result = GateResult(outcome=GateOutcome.UNMEASURABLE, summary=f"Invalid release evidence: {message}")
 
     if args.json:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))

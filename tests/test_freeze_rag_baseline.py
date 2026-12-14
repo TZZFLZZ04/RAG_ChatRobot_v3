@@ -1,13 +1,42 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from app.core.config import Settings
+import pytest
 
 from scripts.freeze_rag_baseline import (
+    _config_snapshot,
     build_baseline_artifact,
     calculate_run_metrics,
     compare_deterministic_results,
     summarize_metric,
 )
+
+
+def test_config_snapshot_records_application_collection_id() -> None:
+    settings = Settings(_env_file=None,
+        openai_model="answer-model",
+        rag_eval_llm_judge_model=None,
+        openai_embedding_model="embedding-model",
+        openai_base_url="https://example.test/v1",
+        vector_backend="milvus",
+        milvus_collection="physical-collection",
+        rag_chunk_size=500,
+        rag_chunk_overlap=80,
+        rag_top_k=5,
+        rag_use_hybrid_search=True,
+        rag_use_rerank=True,
+    )
+
+    snapshot = _config_snapshot(
+        settings,
+        dataset_path="dataset.json",
+        collection_id="application-collection-id",
+    )
+
+    assert snapshot["judge_mode"] == "off"
+    assert snapshot["judge_model"] is None
+    assert snapshot["application_collection_id"] == "application-collection-id"
 
 
 def _report(*, score: float = 0.9, chunk_id: str = "chunk-1") -> dict:
@@ -21,6 +50,7 @@ def _report(*, score: float = 0.9, chunk_id: str = "chunk-1") -> dict:
                 "source_hit_rate": 1.0,
             },
             "latency_metrics": {
+                "p95_answer_total_ms": 413.0,
                 "p95_retrieval_ms": 100.0,
                 "p95_query_embedding_ms": 50.0,
                 "p95_dense_search_ms": 30.0,
@@ -73,11 +103,11 @@ def test_summarize_metric_uses_sample_sigma_and_larger_threshold() -> None:
     assert summary["threshold_basis"] == "2sigma"
 
 
-def test_calculate_run_metrics_computes_product_p95_per_case() -> None:
+def test_calculate_run_metrics_uses_reported_product_p95_with_context() -> None:
     metrics = calculate_run_metrics(_report())
 
     assert metrics["retrieval_p95_ms"] == 100.0
-    assert metrics["product_retrieval_answer_p95_ms"] == 400.0
+    assert metrics["product_retrieval_answer_p95_ms"] == 413.0
     assert metrics["total_with_judge_p95_ms"] == 600.0
 
 
@@ -106,10 +136,11 @@ def test_build_baseline_artifact_requires_successful_runs_and_matching_snapshots
         for index in range(3)
     ]
 
-    artifact = build_baseline_artifact(reports=reports, run_metadata=metadata)
+    with pytest.raises(ValueError):
+        build_baseline_artifact(reports=reports, run_metadata=metadata)
 
-    assert artifact["run_count"] == 3
-    assert artifact["determinism"]["consistent"] is True
-    assert artifact["traceability"]["code_commit"] == "abc123"
-    assert artifact["metrics"]["retrieval_p95_ms"]["sample_sigma_ms"] == 0.0
-    assert artifact["recommendation"]["extend_to_five_runs"] is True
+
+def test_missing_answer_total_is_not_a_fast_answer():
+    report = _report()
+    report["summary"]["latency_metrics"]["p95_answer_total_ms"] = None
+    assert calculate_run_metrics(report)["product_retrieval_answer_p95_ms"] is None

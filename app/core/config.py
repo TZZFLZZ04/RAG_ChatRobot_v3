@@ -7,6 +7,9 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
 class Settings(BaseSettings):
     app_name: str = "ChatRobot Enterprise RAG"
     app_env: str = "dev"
@@ -122,11 +125,22 @@ class Settings(BaseSettings):
     default_collection_name: str = "default"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
     )
+
+    def model_post_init(self, __context: object) -> None:
+        self.data_dir = (PROJECT_ROOT / self.data_dir).resolve()
+        defaults = {"eval_data_dir": "evals", "raw_data_dir": "raw",
+                    "processed_data_dir": "processed", "faiss_index_dir": "faiss_indexes"}
+        for field, name in defaults.items():
+            path = PROJECT_ROOT / getattr(self, field) if field in self.model_fields_set else self.data_dir / name
+            setattr(self, field, path.resolve())
+        reports = (PROJECT_ROOT / self.eval_report_dir if "eval_report_dir" in self.model_fields_set
+                   else self.eval_data_dir / "reports")
+        self.eval_report_dir = reports.resolve()
 
     @property
     def allowed_extensions(self) -> set[str]:

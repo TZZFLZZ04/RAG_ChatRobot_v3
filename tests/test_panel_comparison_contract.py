@@ -114,3 +114,13 @@ def test_comparison_styles_are_defined() -> None:
         ".eval-compare-unmeasurable",
     ):
         assert selector in css, selector
+
+
+def test_panel_uses_all_gated_metrics_and_directions(panel_source):
+    from app.rag.regression_gate import QUALITY_GATES, LATENCY_GATES
+
+    for gate in (*QUALITY_GATES, *LATENCY_GATES):
+        row = next(line for line in panel_source.splitlines() if f'"{gate.name}"]' in line)
+        assert row.endswith(f"{str(gate.higher_is_better).lower()}],")
+    assert "Number.isFinite" in panel_source
+    assert "unmeasurable +=" in panel_source

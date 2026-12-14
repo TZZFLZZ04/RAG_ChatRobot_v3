@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-from hashlib import sha256
+import subprocess
 import json
-from math import ceil
+from math import isfinite
 from pathlib import Path
 from statistics import mean, stdev
 import sys
@@ -16,7 +16,18 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 
+from app.core.config import get_settings
+from app.core.path_utils import evaluation_report_path
+
+from app.rag.regression_gate import valid_number
+from app.rag.run_identity import workspace_fingerprint
+from scripts.release_validation import (
+    _config_snapshot, _validate_run, load_dataset, require, run_metadata, validate_stored,
+)
+
+
 SUMMARY_METRICS = {
+    "product_retrieval_answer_p95_ms": "p95_answer_total_ms",
     "retrieval_p95_ms": "p95_retrieval_ms",
     "query_embedding_p95_ms": "p95_query_embedding_ms",
     "dense_search_p95_ms": "p95_dense_search_ms",
@@ -52,12 +63,6 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _nearest_rank_percentile(values: list[float], percentile: float) -> float:
-    ordered = sorted(values)
-    index = max(0, min(len(ordered) - 1, ceil((percentile / 100) * len(ordered)) - 1))
-    return float(ordered[index])
-
-
 def summarize_metric(values: list[float | None]) -> dict[str, Any]:
     """Summarize one latency metric across runs.
 
@@ -69,7 +74,8 @@ def summarize_metric(values: list[float | None]) -> dict[str, Any]:
     present = [value for value in values if value is not None]
     if not present:
         return {
-            "values_ms": [],
+            "measured_run_count": len(values), "run_count": len(values),
+        "values_ms": [],
             "mean_ms": None,
             "sample_sigma_ms": None,
             "measured_run_count": 0,
@@ -83,12 +89,14 @@ def summarize_metric(values: list[float | None]) -> dict[str, Any]:
         )
     if len(values) < 2:
         raise ValueError("At least two values are required to calculate sample sigma.")
+    require(all(valid_number(value) for value in values), "Invalid latency.")
     metric_mean = mean(values)
     sample_sigma = stdev(values)
     two_sigma = 2 * sample_sigma
     two_sigma_percent = (two_sigma / metric_mean * 100) if metric_mean else 0.0
     threshold_percent = max(20.0, two_sigma_percent)
     return {
+        "measured_run_count": len(values), "run_count": len(values),
         "values_ms": [round(value, 3) for value in values],
         "mean_ms": round(metric_mean, 3),
         "sample_sigma_ms": round(sample_sigma, 3),
@@ -163,15 +171,6 @@ def calculate_run_metrics(report: dict[str, Any]) -> dict[str, float | None]:
         value = latency_summary.get(source_name)
         metrics[name] = float(value) if isinstance(value, (int, float)) else None
 
-    product_values = [
-        float(case["latency_metrics"]["retrieval_ms"])
-        + float(case["latency_metrics"]["answer_generation_ms"] or 0.0)
-        for case in report["case_results"]
-        if case.get("latency_metrics")
-    ]
-    metrics["product_retrieval_answer_p95_ms"] = (
-        _nearest_rank_percentile(product_values, 95) if product_values else None
-    )
     return metrics
 
 
@@ -233,31 +232,6 @@ def compare_deterministic_results(reports: list[dict[str, Any]]) -> dict[str, An
     }
 
 
-def _validate_run(report: dict[str, Any]) -> dict[str, int]:
-    """Require a complete run, but do not require the Judge.
-
-    Answers must be complete for every case: a baseline built from a partial run would set the
-    bar from whichever cases happened to succeed (§8.4 requires 31/31).
-
-    The Judge is deliberately NOT required. It failed calibration and must not gate anything
-    (§7.3.2), so insisting on it here would have made every baseline depend on a component
-    barred from the decision it feeds — and would have blocked freezing a baseline at all in
-    judge-off runs, which is how every phase since 6 has been measured.
-    """
-    cases = report["case_results"]
-    answer_count = sum(bool(case.get("answer")) for case in cases)
-    judge_count = sum(bool(case.get("llm_judge_metrics")) for case in cases)
-    if answer_count != len(cases):
-        raise ValueError(
-            f"Incomplete run: answers={answer_count}/{len(cases)}."
-        )
-    return {
-        "case_count": len(cases),
-        "answer_count": answer_count,
-        "judge_count": judge_count,
-    }
-
-
 def build_baseline_artifact(
     *,
     reports: list[dict[str, Any]],
@@ -266,18 +240,16 @@ def build_baseline_artifact(
     if len(reports) < 3 or len(reports) != len(run_metadata):
         raise ValueError("A baseline requires matching metadata for at least three reports.")
 
-    validations = [_validate_run(report) for report in reports]
-    traceability_fields = (
-        "code_commit",
-        "workspace_fingerprint",
-        "config",
-        "dataset_sha256",
-    )
-    for field_name in traceability_fields:
-        values = {json.dumps(item[field_name], sort_keys=True) for item in run_metadata}
-        if len(values) != 1:
-            raise ValueError(f"Run metadata differs for traceability field: {field_name}")
-
+    verified = [validate_stored(stored) for stored in reports]
+    for field in ("report_id", "task_id", "report_sha256"):
+        require(len({item[field] for item in verified}) == len(reports), f"Duplicate {field}.")
+    for item, metadata in zip(verified, run_metadata, strict=True):
+        require(all(item[key] == metadata.get(key) for key in item), "Metadata does not match report.")
+        require(item["success"]["case_count"] == 31, "Refusal runs are evaluated separately.")
+        for key in ("code_commit", "workspace_fingerprint", "dataset_version", "dataset_sha256", "config"):
+            require(item[key] == verified[0][key], f"Run metadata differs for {key}.")
+    validations = [item["success"] for item in verified]
+    reports = [stored["report"] for stored in reports]
     per_run_metrics = [calculate_run_metrics(report) for report in reports]
     metric_names = list(per_run_metrics[0])
     metrics = {
@@ -291,17 +263,24 @@ def build_baseline_artifact(
         name: summarize_quality_metric([run[name] for run in per_run_quality])
         for name in QUALITY_METRICS
     }
-    # Retrieval always runs, so this is present in practice; guarded because a None here would
-    # otherwise crash the comparison below with a TypeError that says nothing useful.
-    retrieval_sigma = metrics["retrieval_p95_ms"]["sample_sigma_ms"] or 0.0
+    for key, entry in quality_metrics.items():
+        require(entry["measured_run_count"] == len(reports) and
+                all(valid_number(v) and v <= 1 for v in entry["values"]), f"Incomplete metric {key}.")
+    extend = len(reports) < 5 and stdev(metrics["retrieval_p95_ms"]["values_ms"][:3]) < 100
     determinism = compare_deterministic_results(reports)
 
     return {
-        "schema_version": 1,
-        "baseline_name": "deepseek-academic-prompts-milvus-stage2",
+        "schema_version": 2,
+        "judge_calibration": {
+            "usable_for_gating": False,
+            "agreement": 10 / 15,
+            "source": "judge_calibration_deepseek_v2_complete_20260825.json",
+        },
+        "baseline_name": reports[0]["dataset_name"],
         "generated_at": _utc_now(),
         "run_count": len(reports),
         "traceability": {
+            "dataset_version": verified[0]["dataset_version"],
             "code_commit": run_metadata[0]["code_commit"],
             "workspace_fingerprint": run_metadata[0]["workspace_fingerprint"],
             "dataset_sha256": run_metadata[0]["dataset_sha256"],
@@ -314,7 +293,8 @@ def build_baseline_artifact(
                 "task_id": metadata.get("task_id"),
                 "started_at": metadata.get("started_at"),
                 "completed_at": metadata.get("completed_at"),
-                "wall_seconds": metadata["wall_seconds"],
+                "wall_seconds": metadata.get("wall_seconds"),
+                "report_sha256": metadata["report_sha256"],
                 "success": validation,
                 "metrics": run_metrics,
             }
@@ -329,11 +309,11 @@ def build_baseline_artifact(
         "metrics": metrics,
         "quality_metrics": quality_metrics,
         "recommendation": {
-            "extend_to_five_runs": len(reports) == 3 and retrieval_sigma < 100,
+            "extend_to_five_runs": extend,
             "reason": (
                 "retrieval p95 sample sigma is below 100ms; use five runs to avoid "
                 "underestimating known endpoint jitter."
-                if len(reports) == 3 and retrieval_sigma < 100
+                if extend
                 else "The repeated-run count is sufficient for this baseline."
             ),
         },
@@ -355,146 +335,70 @@ def build_baseline_artifact(
             ),
             "sigma_definition": "Sample standard deviation of run-level P95 values.",
             "threshold_definition": "max(20%, 2 * sample_sigma / mean)",
-            "product_latency": (
-                "product_retrieval_answer_p95_ms is calculated per case from "
-                "retrieval_ms + answer_generation_ms; offline Judge is excluded."
-            ),
-            "total_latency": "total_with_judge_p95_ms includes offline Judge cost.",
-        },
-        "stage4_findings": {
-            "query_embedding_is_primary_bottleneck": (
-                "Stage 1B measured query embedding at 2044.7ms, 66.3% of retrieval; "
-                "prioritize endpoint/model/batching/cache improvements over retrieval orchestration."
-            ),
-            "parallelization_candidate": (
-                "keyword_search does not depend on query embedding; revise §8.3 C item 8 "
-                "to keyword_search in parallel with query_embedding."
-            ),
-            "rerank_budget": (
-                "RRF fusion plus rerank consumed less than 0.1% of retrieval, leaving "
-                "latency budget for a future cross-encoder reranker."
-            ),
+            "product_latency": "p95_answer_total_ms includes retrieval, context build and generation.",
+            "regression_tolerance": "2 sample standard deviations of the same P95",
         },
     }
 
 
-def _sha256_file(path: Path) -> str:
-    digest = sha256()
-    with path.open("rb") as file_handle:
-        for block in iter(lambda: file_handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+def write_new(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2, allow_nan=False)
 
 
-def _workspace_fingerprint() -> str:
-    paths = [
-        *sorted((PROJECT_ROOT / "app").rglob("*.py")),
-        PROJECT_ROOT / "requirements.txt",
-        PROJECT_ROOT / "Dockerfile",
-        PROJECT_ROOT / "docker-compose.yml",
-        PROJECT_ROOT / "scripts" / "freeze_rag_baseline.py",
-    ]
-    digest = sha256()
-    for path in paths:
-        relative_path = path.relative_to(PROJECT_ROOT).as_posix()
-        digest.update(relative_path.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-def _config_snapshot(settings, *, dataset_path: str) -> dict[str, Any]:
-    return {
-        "answer_model": settings.openai_model,
-        "judge_model": settings.rag_eval_llm_judge_model or settings.openai_model,
-        "embedding_model": settings.openai_embedding_model,
-        "base_url": str(settings.openai_base_url),
-        "vector_backend": settings.vector_backend,
-        "milvus_collection": settings.milvus_collection,
-        "chunk_size": settings.rag_chunk_size,
-        "chunk_overlap": settings.rag_chunk_overlap,
-        "top_k": settings.rag_top_k,
-        "hybrid_search": settings.rag_use_hybrid_search,
-        "rerank": settings.rag_use_rerank,
-        "dataset_path": dataset_path,
-        "answer_mode": "generate",
-        "judge_mode": "auto",
-    }
+def wait_for_task(task, timeout: float) -> dict:
+    deadline = perf_counter() + timeout
+    last_progress = None
+    while not task.ready():
+        remaining = deadline - perf_counter()
+        if remaining <= 0:
+            raise TimeoutError(f"Timed out waiting for task_id={task.id}; check worker before resubmitting.")
+        info = task.info
+        if isinstance(info, dict):
+            progress = (info.get("completed_cases"), info.get("total_cases"))
+            if progress != last_progress:
+                print(f"task_id={task.id} progress={progress[0]}/{progress[1]}", flush=True)
+                last_progress = progress
+        sleep(min(2, remaining))
+    return task.get(propagate=True, timeout=timeout)
 
 
 def run_once(args: argparse.Namespace) -> None:
-    from app.core.config import get_settings
-    from app.workers.celery_app import celery_app
     from app.workers.tasks import run_rag_evaluation_task
 
     settings = get_settings()
-    if settings.vector_backend.lower() != "milvus":
-        raise RuntimeError("Stage 2 baseline must run with VECTOR_BACKEND=milvus.")
-
-    dataset_file = settings.eval_data_dir / args.dataset
-    payload = {
-        "dataset_path": args.dataset,
-        "collection_id": args.collection_id,
-        # answer_mode stays "generate": the baseline's quality metrics include answer-side
-        # figures, and product latency is retrieval + answer_generation per case.
-        "answer_mode": "generate",
-        # Judge off by default (§7.3.2): it failed calibration and gates nothing, so making it
-        # mandatory here would tie every baseline to a component barred from the decision the
-        # baseline feeds -- and would triple the API cost of each run for numbers nobody may act
-        # on. Overridable for the observation-only case, which the report must then label.
-        "llm_judge_mode": args.llm_judge_mode,
-        "persist": True,
-    }
+    require(settings.vector_backend == "milvus" and not settings.celery_task_ignore_result,
+            "Release runs require Milvus and Celery results.")
+    require(isfinite(args.timeout) and args.timeout > 0, "Expected a positive timeout.")
+    output = Path(args.metadata_output)
+    require(not output.exists(), "Choose a new metadata output for every task.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip()
+    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=PROJECT_ROOT)
+    require(not dirty and head == args.code_commit, "Expected clean checkout at --code-commit.")
+    data, digest = load_dataset(settings, args.dataset)
+    expected = dict(code_commit=head, workspace_fingerprint=workspace_fingerprint(),
+                    dataset_sha256=digest, dataset_version=data.dataset_version,
+                    config=_config_snapshot(settings, dataset_path=args.dataset, collection_id=args.collection_id))
+    payload = dict(dataset_path=args.dataset, collection_id=args.collection_id, answer_mode="generate",
+                   llm_judge_mode=args.llm_judge_mode, persist=True)
     started_at_iso = _utc_now()
     started_at = perf_counter()
     task = run_rag_evaluation_task.apply_async(
-        args=[payload, "stage2-baseline"],
-        headers={"request_id": f"stage2-{args.run_label}"},
+        args=[payload, "release-evaluation"],
+        headers={"request_id": f"release-{args.run_label}", "release_expected": expected},
     )
     print(f"task_id={task.id}", flush=True)
-
-    last_progress = None
-    while not task.ready():
-        current = celery_app.AsyncResult(task.id)
-        metadata = current.info if isinstance(current.info, dict) else {}
-        progress = (
-            str(current.state),
-            int(metadata.get("completed_cases", 0)),
-            int(metadata.get("total_cases", 31)),
-        )
-        if progress != last_progress:
-            print(f"progress={progress[0]} {progress[1]}/{progress[2]}", flush=True)
-            last_progress = progress
-        sleep(2)
-
-    result = task.get(propagate=True)
-    stored_report = result["stored_report"]
-    report = stored_report["report"]
-    validation = _validate_run(report)
-    if validation["case_count"] != 31:
-        raise RuntimeError(f"Expected 31 cases, got {validation['case_count']}.")
-
-    metadata = {
-        "run_label": args.run_label,
-        "task_id": str(task.id),
-        "report_id": stored_report["report_id"],
-        "started_at": started_at_iso,
-        "completed_at": _utc_now(),
-        "wall_seconds": round(perf_counter() - started_at, 3),
-        "code_commit": args.code_commit,
-        "workspace_fingerprint": _workspace_fingerprint(),
-        "dataset_sha256": _sha256_file(dataset_file),
-        "config": _config_snapshot(settings, dataset_path=args.dataset),
-        "success": validation,
-        "run_metrics": calculate_run_metrics(report),
-    }
-    output_path = Path(args.metadata_output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    result = wait_for_task(task, args.timeout)
+    stored = result["stored_report"]
+    require(result["report_id"] == stored["report_id"], "Task returned a different report.")
+    metadata = run_metadata(stored, str(task.id), settings, head, args.collection_id, args.dataset)
+    require(all(metadata[k] == v for k, v in expected.items()), "Inputs changed during evaluation.")
+    metadata.update(run_label=args.run_label, started_at=started_at_iso, completed_at=_utc_now(),
+                    wall_seconds=round(perf_counter() - started_at, 3),
+                    run_metrics=calculate_run_metrics(stored["report"]))
+    write_new(output, metadata)
     print(json.dumps(metadata, ensure_ascii=False, indent=2), flush=True)
 
 
@@ -505,10 +409,8 @@ def _load_inputs(metadata_paths: list[str]) -> tuple[list[dict[str, Any]], list[
     ]
     reports = []
     for item in metadata:
-        report_path = (
-            PROJECT_ROOT / "data" / "evals" / "reports" / f"{item['report_id']}.json"
-        )
-        reports.append(json.loads(report_path.read_text(encoding="utf-8"))["report"])
+        report_path = evaluation_report_path(get_settings(), item["report_id"])
+        reports.append(json.loads(report_path.read_text(encoding="utf-8")))
     return reports, metadata
 
 
@@ -521,11 +423,7 @@ def analyze(args: argparse.Namespace, *, persist: bool) -> None:
         raise RuntimeError("Retrieval p95 sigma is below 100ms; extend the baseline to five runs.")
     if persist:
         output_path = Path(args.output)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(artifact, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        write_new(output_path, artifact)
         print(f"baseline={output_path}", flush=True)
     print(json.dumps(artifact, ensure_ascii=False, indent=2), flush=True)
 
@@ -534,7 +432,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run and freeze a repeatable RAG latency baseline.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    run_parser = subparsers.add_parser("run", help="Run one 31-case evaluation through Celery.")
+    run_parser = subparsers.add_parser("run", help="Run one main or refusal evaluation through Celery.")
     run_parser.add_argument("--dataset", required=True)
     run_parser.add_argument("--collection-id", required=True)
     run_parser.add_argument("--code-commit", required=True)
@@ -542,14 +440,9 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--metadata-output", required=True)
     run_parser.add_argument(
         "--llm-judge-mode",
-        choices=["off", "auto", "require"],
-        default="off",
-        help=(
-            "Default off per proces.md §7.3.2: the judge failed calibration and gates nothing, "
-            "so a baseline must not depend on it. Set to auto only to observe judge output, and "
-            "label such a report as not calibration-passing."
-        ),
+        choices=["off"], default="off", help="Release measurements exclude the diagnostic judge.",
     )
+    run_parser.add_argument("--timeout", type=float, default=1800, help="Polling deadline in seconds.")
 
     for command in ("analyze", "freeze"):
         command_parser = subparsers.add_parser(command)

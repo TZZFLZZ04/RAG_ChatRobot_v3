@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from typing import Any, Iterable, Mapping
 
 
@@ -42,6 +43,12 @@ QUALITY_REGRESSION_TOLERANCE = 0.02
 #   chunk_size / chunk_overlap - changes coverage of every evidence span
 COMPARABILITY_KEYS = (
     "dataset_version",
+    "dataset_sha256",
+    "answer_mode",
+    "answer_model",
+    "endpoint_sha256",
+    "max_context_chars",
+    "context_max_chunks",
     "vector_backend",
     "embedding_model",
     "milvus_collection",
@@ -157,20 +164,13 @@ def check_comparability(
 ) -> list[dict[str, Any]]:
     """Report every config key whose difference makes the two runs incomparable.
 
-    A key missing from *both* sides is not a difference — older baselines predate some keys,
-    and treating absence as a mismatch would make every historical baseline incomparable.
-    Missing on only one side IS reported: it means one run recorded something the other did
-    not, and which value applied is then unknown.
+    Historical runs remain viewable. Missing values cannot establish comparability.
     """
     differences: list[dict[str, Any]] = []
     for key in keys:
-        in_baseline = key in baseline_config
-        in_candidate = key in candidate_config
-        if not in_baseline and not in_candidate:
-            continue
         baseline_value = baseline_config.get(key)
         candidate_value = candidate_config.get(key)
-        if baseline_value != candidate_value:
+        if baseline_value in (None, "") or baseline_value != candidate_value or type(baseline_value) is not type(candidate_value):
             differences.append(
                 {
                     "key": key,
@@ -181,6 +181,10 @@ def check_comparability(
     return differences
 
 
+def valid_number(value: object) -> bool:
+    return type(value) in (int, float) and isfinite(value) and value >= 0
+
+
 def _resolve_tolerance(
     gate: MetricGate, baseline_sigmas: Mapping[str, float] | None
 ) -> float | None:
@@ -188,7 +192,7 @@ def _resolve_tolerance(
         return gate.tolerance
     if gate.sigma_key and baseline_sigmas:
         sigma = baseline_sigmas.get(gate.sigma_key)
-        if sigma is not None:
+        if valid_number(sigma):
             return float(sigma) * gate.sigma_multiplier
     return None
 
@@ -202,6 +206,10 @@ def evaluate_metric(
 ) -> MetricVerdict:
     tolerance = _resolve_tolerance(gate, baseline_sigmas)
 
+    if not valid_number(baseline_value):
+        baseline_value = None
+    if not valid_number(candidate_value):
+        candidate_value = None
     if baseline_value is None or candidate_value is None:
         missing = "baseline" if baseline_value is None else "candidate"
         if baseline_value is None and candidate_value is None:

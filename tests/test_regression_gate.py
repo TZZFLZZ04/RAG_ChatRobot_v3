@@ -27,6 +27,12 @@ from app.rag.regression_gate import (
 )
 
 CONFIG = {
+    "dataset_sha256": "a" * 64,
+    "answer_model": "answer",
+    "endpoint_sha256": "b" * 64,
+    "answer_mode": "generate",
+    "max_context_chars": 8000,
+    "context_max_chunks": 12,
     "dataset_version": "2026-08-25-evidence-v3",
     "vector_backend": "milvus",
     "embedding_model": "nvidia/nemotron-3-embed-1b:free",
@@ -367,13 +373,13 @@ def test_every_gate_declares_its_direction_explicitly() -> None:
         assert gate.tolerance is not None or gate.sigma_key is not None, gate.name
 
 
-def test_keys_absent_from_both_sides_are_not_a_difference() -> None:
-    """Older baselines predate some keys; treating absence as mismatch would void them all."""
+def test_keys_absent_from_both_sides_are_incomparable() -> None:
+    """Missing metadata on both sides cannot establish comparability."""
     trimmed = {key: value for key, value in CONFIG.items() if key != "dataset_version"}
 
     differences = check_comparability(baseline_config=trimmed, candidate_config=dict(trimmed))
 
-    assert differences == []
+    assert [d["key"] for d in differences] == ["dataset_version"]
 
 
 def test_a_key_present_on_only_one_side_is_a_difference() -> None:
@@ -383,3 +389,12 @@ def test_a_key_present_on_only_one_side_is_a_difference() -> None:
     differences = check_comparability(baseline_config=trimmed, candidate_config=CONFIG)
 
     assert [item["key"] for item in differences] == ["top_k"]
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), -1, None])
+def test_latency_requires_finite_nonnegative_value_and_sigma(value):
+    gate = LATENCY_GATES[0]
+    for candidate, sigma in ((value, 1), (1, value)):
+        result = evaluate_metric(gate, baseline_value=1, candidate_value=candidate,
+                                 baseline_sigmas={gate.sigma_key: sigma})
+        assert result.outcome == GateOutcome.UNMEASURABLE

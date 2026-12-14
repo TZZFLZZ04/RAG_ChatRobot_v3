@@ -87,7 +87,7 @@ def test_evaluations_page_serves_frontend() -> None:
     assert script_response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "RAG Evaluation" in response.text
-    assert "/static/evaluations.js" in response.text
+    assert "/static/evaluations.js?v=20261214.1" in response.text
     assert 'id="evalHeroStats" class="hero-stats hidden"' in response.text
     assert 'for="evalDatasetSelect"' in response.text
     assert 'for="evalCollectionSelect"' in response.text
@@ -107,3 +107,10 @@ def test_evaluations_page_serves_frontend() -> None:
     assert "主检索指标不可测" in script_response.text
     assert "最近主指标" in response.text
     assert "最近 Recall@K" not in response.text
+
+
+def test_dataset_selection_refreshes_run_availability() -> None:
+    source = TestClient(create_app()).get("/static/evaluations.js").text
+    renderer = source.split("function renderDatasetOptions()", 1)[1].split("function renderReportList", 1)[0]
+    assert "updateRunButton();" in renderer
+    assert "AbortSignal.timeout(remaining)" in source
