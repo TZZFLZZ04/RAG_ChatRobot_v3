@@ -18,6 +18,8 @@ data/raw/*
 data/processed/*
 data/faiss_indexes/*
 data/evals/reports/*.json
+data/evals/baselines/*.json
+tmp/
 data/evals/baselines/.stage2-*.json
 !data/
 !data/raw/

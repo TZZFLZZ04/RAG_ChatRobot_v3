@@ -171,3 +171,11 @@ def test_langsmith_pin_satisfies_the_langchain_constraint() -> None:
             f"langsmith=={pinned} violates langchain's own constraint {requirement} — "
             "pip cannot resolve requirements.txt as written"
         )
+
+
+def test_otel_release_family_is_pinned_together() -> None:
+    pins = parse_pins()
+    for packages in (("api", "sdk", "exporter-otlp-proto-http"),
+                     ("instrumentation-celery", "instrumentation-fastapi", "instrumentation-sqlalchemy")):
+        versions = {pins.get("opentelemetry-" + name) for name in packages}
+        assert None not in versions and len(versions) == 1

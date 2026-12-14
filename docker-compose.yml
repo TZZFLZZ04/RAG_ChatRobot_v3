@@ -1,6 +1,9 @@
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        RAG_CODE_COMMIT: ${RAG_CODE_COMMIT:-}
     container_name: chatrobot-api
     restart: unless-stopped
     ports:
@@ -22,7 +25,10 @@ services:
         condition: service_started
 
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        RAG_CODE_COMMIT: ${RAG_CODE_COMMIT:-}
     container_name: chatrobot-worker
     restart: unless-stopped
     command: celery -A app.workers.celery_app.celery_app worker --loglevel=INFO --pool=solo

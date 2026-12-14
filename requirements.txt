@@ -9,12 +9,13 @@ psycopg2-binary
 celery[redis]
 redis
 prometheus-client
-opentelemetry-api
-opentelemetry-sdk
-opentelemetry-exporter-otlp-proto-http
-opentelemetry-instrumentation-fastapi
-opentelemetry-instrumentation-celery
-opentelemetry-instrumentation-sqlalchemy
+# SDK, exporter and instrumentations share a semantic-conventions release. Bump together.
+opentelemetry-api==1.44.0
+opentelemetry-sdk==1.44.0
+opentelemetry-exporter-otlp-proto-http==1.44.0
+opentelemetry-instrumentation-fastapi==0.65b0
+opentelemetry-instrumentation-celery==0.65b0
+opentelemetry-instrumentation-sqlalchemy==0.65b0
 # Keep this file ASCII-only: pip decodes it with the system locale codec (GBK here), so
 # non-ASCII comments make it unreadable to pip entirely.
 #

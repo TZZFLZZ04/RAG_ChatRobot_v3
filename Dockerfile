@@ -18,7 +18,13 @@ RUN pip install --no-cache-dir \
       --retries 5 \
       -r requirements.txt
 
-COPY . .
+COPY app/ app/
+COPY scripts/ scripts/
+COPY alembic/ alembic/
+COPY tests/ tests/
+COPY alembic.ini Dockerfile docker-compose.yml ./
+ARG RAG_CODE_COMMIT
+RUN echo "$RAG_CODE_COMMIT" > .build-commit
 
 EXPOSE 8000
 
