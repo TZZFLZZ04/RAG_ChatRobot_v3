@@ -14,6 +14,40 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _supports_signing(executable: Path) -> bool:
+    # Old OpenSSL can return success even for an unknown command.
+    with TemporaryDirectory() as folder:
+        private, public, signature = (Path(folder) / name for name in ("key", "pub", "sig"))
+
+        def run(*args: str | Path, data: bytes = b"") -> bool:
+            return subprocess.run([executable, *args], input=data, capture_output=True,
+                                  timeout=10).returncode == 0
+
+        verify_args = ("dgst", "-sha256", "-verify", public, "-signature", signature)
+        return (
+            run("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", private)
+            and private.is_file()
+            and run("pkey", "-in", private, "-pubout", "-out", public) and public.is_file()
+            and run("dgst", "-sha256", "-sign", private, "-out", signature, data=b"check")
+            and signature.is_file() and signature.stat().st_size > 0
+            and run(*verify_args, data=b"check") and not run(*verify_args, data=b"changed")
+        )
+
+
+def select_openssl(candidates: list[Path] | None = None) -> Path:
+    if candidates is None:
+        binary = "openssl.exe" if os.name == "nt" else "openssl"
+        candidates = [Path(d) / binary for d in os.get_exec_path()
+                      if Path(d).is_absolute() and (Path(d) / binary).is_file()]
+    for candidate in dict.fromkeys(candidates):
+        try:
+            if _supports_signing(candidate):
+                return candidate
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"OpenSSL probe failed for {candidate}: {type(exc).__name__}", file=sys.stderr)
+    raise RuntimeError("No compatible OpenSSL on PATH. Require EC P-256 genpkey, pkey and SHA-256 dgst.")
+
+
 def verify(data: str, signature: str, key: str, commit: str) -> None:
     if not all((data, signature, key, re.fullmatch("[0-9a-f]{40}", commit))):
         raise ValueError("Missing release evidence, public key or candidate SHA.")
@@ -22,7 +56,7 @@ def verify(data: str, signature: str, key: str, commit: str) -> None:
         public, sig = Path(folder) / "key.pem", Path(folder) / "signature"
         public.write_text(key, encoding="ascii")
         sig.write_bytes(base64.b64decode(signature, validate=True))
-        result = subprocess.run(["openssl", "dgst", "-sha256", "-verify", public, "-signature", sig],
+        result = subprocess.run([select_openssl(), "dgst", "-sha256", "-verify", public, "-signature", sig],
                                 input=raw, capture_output=True)
         if result.returncode:
             raise ValueError("Invalid release signature.")
@@ -76,11 +110,17 @@ def statement(baseline: dict, candidate: dict, refusal: dict, reference: dict, c
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("preflight")
     commands.add_parser("verify")
     sign = commands.add_parser("sign")
     for name in ("baseline", "candidate", "refusal", "reference", "private-key"):
         sign.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "preflight":
+        executable = select_openssl()
+        print(f"OpenSSL signing probe passed: {executable}", flush=True)
+        subprocess.run([executable, "version"], check=True)
+        return
     if args.command == "verify":
         verify(*(os.environ[k] for k in ("EVIDENCE", "SIGNATURE", "PUBLIC_KEY", "CANDIDATE_SHA")))
         print("Verified release evidence.")
@@ -98,7 +138,7 @@ def main() -> None:
     proof = statement(load_json(args.baseline), load_json(args.candidate), load_json(args.refusal),
                       reference, commit)
     raw = json.dumps(proof, sort_keys=True).encode()
-    signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", args.private_key],
+    signature = subprocess.run([select_openssl(), "dgst", "-sha256", "-sign", args.private_key],
                                input=raw, stdout=subprocess.PIPE, check=True).stdout
     print("evidence=" + base64.b64encode(raw).decode())
     print("signature=" + base64.b64encode(signature).decode())

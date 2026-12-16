@@ -27,12 +27,14 @@ def test_pr_is_offline_and_release_requires_signed_evidence():
 
 
 def test_signature_is_bound_to_sha_and_all_checks(tmp_path):
-    from scripts.release_attestation import verify
+    from scripts.release_attestation import select_openssl, verify
+
+    openssl = select_openssl()
 
     private, public = tmp_path / "private.pem", tmp_path / "public.pem"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
+    subprocess.run([openssl, "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
                     "-out", private], check=True)
-    subprocess.run(["openssl", "pkey", "-in", private, "-pubout", "-out", public], check=True)
+    subprocess.run([openssl, "pkey", "-in", private, "-pubout", "-out", public], check=True)
     key = public.read_text()
     commit = "1" * 40
     payload = dict(schema=1, commit=commit, gate="pass", speedup=True, refusal_scored=12,
@@ -40,7 +42,7 @@ def test_signature_is_bound_to_sha_and_all_checks(tmp_path):
 
     def signed(obj):
         raw = json.dumps(obj).encode()
-        signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", private], input=raw,
+        signature = subprocess.run([openssl, "dgst", "-sha256", "-sign", private], input=raw,
                                    check=True, capture_output=True).stdout
         return base64.b64encode(raw).decode(), base64.b64encode(signature).decode()
 
@@ -53,3 +55,23 @@ def test_signature_is_bound_to_sha_and_all_checks(tmp_path):
         verify(data, "AAAA", key, commit)
     with pytest.raises(ValueError):
         verify("", "", "", commit)
+
+
+def test_openssl_selection_requires_real_key_and_rejects_legacy_success(tmp_path, monkeypatch):
+    from scripts import release_attestation as att
+
+    legacy = tmp_path / "legacy"
+    current = att.select_openssl()
+    original = subprocess.run
+
+    def pretend_success(args, **kwargs):
+        if args[0] == legacy:
+            return subprocess.CompletedProcess(args, 0, b"", b"invalid command")
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", pretend_success)
+    assert att.select_openssl([legacy, current]) == current
+    with pytest.raises(RuntimeError, match="OpenSSL"):
+        att.select_openssl([legacy])
+    with pytest.raises(RuntimeError, match="OpenSSL"):
+        att.select_openssl([])
