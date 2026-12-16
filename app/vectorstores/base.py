@@ -19,6 +19,15 @@ class VectorStoreBackend(Protocol):
     ) -> list[RetrievedChunk]:
         ...
 
+    def similarity_search_by_vector(
+        self,
+        collection_id: str,
+        query_vector: list[float],
+        top_k: int,
+        score_threshold: float = 0.0,
+    ) -> list[RetrievedChunk]:
+        ...
+
     def delete_by_document_id(self, collection_id: str, document_id: str) -> int:
         ...
 

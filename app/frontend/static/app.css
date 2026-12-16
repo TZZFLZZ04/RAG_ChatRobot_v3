@@ -1694,6 +1694,45 @@ button:disabled {
   min-height: 92px;
 }
 
+.eval-compare-result {
+  display: grid;
+  gap: 6px;
+}
+
+.eval-compare-table {
+  display: grid;
+  gap: 4px;
+}
+
+.eval-compare-row {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.eval-compare-row.eval-compare-regressed {
+  border-color: #efc0bc;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.eval-compare-row.eval-compare-improved {
+  border-color: #b7e0cb;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* Unmeasurable is styled distinctly from both: it is neither a pass nor a regression, and
+   showing it as neutral grey alongside passing rows would let it read as "fine". */
+.eval-compare-row.eval-compare-unmeasurable {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
 .eval-case-card {
   display: grid;
   gap: 9px;

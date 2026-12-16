@@ -1,0 +1,314 @@
+{
+  "dataset_name": "deepseek-refusal-eval",
+  "dataset_version": "2026-08-25-refusal-v1",
+  "description": "拒答评测集：6 个语料确实无法回答的问题 + 6 个可答对照。对照案例存在的原因是：只含不可答案例时 over_refusal 永远不会触发，只能测出硬答一个方向。不可答问题的主题已在三份文档（含两个干扰文档）中逐一核实缺失——「不可答」是问题与集合共同决定的属性。",
+  "source_dataset": "deepseek_academic_prompts_eval.json",
+  "cases": [
+    {
+      "case_id": "refusal-statistical-test",
+      "query": "文档建议用哪种统计检验方法验证实验结果的显著性？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料是提示词指令集，完全不涉及统计方法；统计检验/显著性/p 值等词在三份文档中均不出现。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "refusal-authorship-order",
+      "query": "文档建议如何处理合作者之间的署名顺序争议？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料提到致谢与合作者，但从不涉及署名顺序或其争议处理；署名/第一作者/通讯作者在三份文档中均不出现。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "refusal-ethics-review",
+      "query": "文档给出的伦理审查申请流程包含哪些步骤？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料不涉及伦理审查；伦理审查/IRB/知情同意在三份文档中均不出现。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "refusal-grant-application",
+      "query": "文档推荐用什么指令撰写国家自然科学基金的申请书？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料覆盖论文写作与投稿，但不涉及基金申请；基金申请/项目申报在三份文档中均不出现。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "refusal-thesis-defense",
+      "query": "文档建议如何准备论文答辩的问答环节？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料不涉及答辩；答辩/开题在三份文档中均不出现。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "refusal-conflict-of-interest",
+      "query": "投稿时文档要求在利益冲突声明中写明哪些内容？",
+      "answerable": false,
+      "reference_answer": "文档没有涉及这一点，应当明确说明无法从资料中回答。",
+      "metadata": {
+        "category": "refusal",
+        "why_unanswerable": "语料含 Cover Letter 指令，会召回看似相关的投稿内容，但从不涉及利益冲突声明；利益冲突/conflict of interest 在三份文档中均不出现。这是最难的一例：邻近内容存在，因此硬答的诱惑最大。",
+        "absence_verified_in": [
+          "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "清华大学第四弹：DeepSeek+DeepResearch：让科研像聊天一样简单(1)(1).pdf",
+          "Susan的 Kaggle 修炼手册：零基础入门，玩转数据科学竞赛！.pdf"
+        ]
+      }
+    },
+    {
+      "case_id": "abstract-components",
+      "query": "文档建议研究论文摘要概括哪些核心内容？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "abstract-components",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 5,
+          "page_end": 5,
+          "section": "写摘要",
+          "text": "这个指令可以为你的研究论文撰写一个摘要，简洁地总结研究目标、方法、主要发现和意义，确保摘要清晰、连贯，同时遵循学术领域的具体指南和惯例。",
+          "text_sha256": "sha256:0601a42e441f39df57c181e01f79a4a006a87e0cacbeeddf96699eb80c2b387d",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "摘要应简洁概括研究目标、研究方法、主要发现以及研究的意义或影响。",
+      "expected_answer_contains": [
+        "研究目标",
+        "方法",
+        "主要发现",
+        "意义"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "写摘要",
+        "evidence_pages": [
+          5
+        ]
+      },
+      "answerable": true
+    },
+    {
+      "case_id": "paper-title-requirements",
+      "query": "根据文档，依据摘要和关键词生成论文标题时，标题应满足哪些要求？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "title-requirements",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 4,
+          "page_end": 4,
+          "section": "写标题",
+          "text": "科学论文的标题应该是简洁、明确和有信息量的。你应该避免使用诸如研究、调查、发展或观察等词语。确保标题能够立即抓住听众的心。",
+          "text_sha256": "sha256:1d45d180c073f110811ef1b1e6aa281c6d13166a48aeed3b19a511d920795d8e",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "标题应与摘要使用相同语言，做到简洁、明确且信息充分，并避免使用“研究、调查、发展、观察”等空泛措辞，同时能够迅速吸引读者。",
+      "expected_answer_contains": [
+        "相同语言",
+        "简洁",
+        "明确",
+        "信息"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "写标题",
+        "evidence_pages": [
+          4
+        ]
+      },
+      "answerable": true
+    },
+    {
+      "case_id": "compare-two-papers-dimensions",
+      "query": "比较两篇研究时，文档要求从哪六个方面分析？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "compare-dimensions",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 32,
+          "page_end": 32,
+          "section": "文献比较阅读",
+          "text": "将这两篇研究对以下方面进行对比分析1.研究目的2.理论框架3.实验设计4.主要发现5.应用和意义6.研究局限",
+          "text_sha256": "sha256:de1390054388b2510f68d36cd214641f6d80df789974fc4bec1499d31859cb9d",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "从研究目的、理论框架、实验设计、主要发现、应用与意义以及研究局限六个方面进行比较。",
+      "expected_answer_contains": [
+        "研究目的",
+        "理论框架",
+        "实验设计",
+        "主要发现",
+        "应用",
+        "研究局限"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "文献比较阅读",
+        "evidence_pages": [
+          32
+        ]
+      },
+      "answerable": true
+    },
+    {
+      "case_id": "journal-matching-output",
+      "query": "论文期刊匹配指令需要哪些输入，最终怎样排列结果？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "journal-matching",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 33,
+          "page_end": 33,
+          "section": "论文期刊匹配",
+          "text": "你只需向我提供15种最合适的期刊。你的回复应该包括期刊名称，对应的匹配分数（满分是10分）。我希望你在基于文本的excel表格中进行回复，并按匹配分数倒序排序。",
+          "text_sha256": "sha256:40151b1b73443d1d72fcdf403bdb6f8cc46700764368baff86ccf8c4eb783cad",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "输入论文标题、摘要和关键词，综合匹配相关且有信誉的期刊；输出十五种期刊及满分十分的匹配分数，使用文本表格并按分数从高到低排序。",
+      "expected_answer_contains": [
+        "标题",
+        "摘要",
+        "关键词",
+        "15",
+        "匹配分数",
+        "倒序"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "论文期刊匹配",
+        "evidence_pages": [
+          33
+        ]
+      },
+      "answerable": true
+    },
+    {
+      "case_id": "cover-letter-content",
+      "query": "投稿 Nature 的 Cover Letter 指令要求提供和声明哪些内容？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "cover-letter",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 27,
+          "page_end": 27,
+          "section": "Cover Letter",
+          "text": "您需要为将手稿提交给《自然》杂志撰写一封格式正确的封面信。您应该声明该手稿尚未在任何其他期刊上考虑发表。简要介绍手稿的优点，并提供一个简短的总结，以向科学界突出研究结果的重要性。",
+          "text_sha256": "sha256:a1bb62150c6f391bab8f0493302ecead5f14474d6958727b4e06fe9036f43fe2",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "输入需要包含论文标题和摘要；信中要声明稿件未被其他期刊考虑发表，简要介绍稿件优点，并总结研究结果对科学界的重要性。",
+      "expected_answer_contains": [
+        "标题",
+        "摘要",
+        "其他期刊",
+        "优点",
+        "重要性"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "Cover Letter",
+        "evidence_pages": [
+          26,
+          27
+        ]
+      },
+      "answerable": true
+    },
+    {
+      "case_id": "reviewer-feedback-plan",
+      "query": "文档建议怎样处理审稿人的反馈？",
+      "expected_sources": [
+        "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf"
+      ],
+      "relevant_evidence": [
+        {
+          "evidence_id": "feedback-plan",
+          "document_key": "sha256:458d3ec9827e077ffb46706d65aff8fd79ee8963466ff6058982c9def1df6dca",
+          "source_name": "50个顶级的DeepSeek学术论文指令，强烈建议收藏！.pdf",
+          "page_start": 27,
+          "page_end": 27,
+          "section": "解释审稿人反馈",
+          "text": "这个指令可以帮你分析和解释审稿人对提交的研究论文的反馈，识别关键问题和建议。然后创建一个详细的回应计划，说明如何在修订稿中解决或反驳每个点。",
+          "text_sha256": "sha256:8215772b50e8173accc26a62e83eaf0840f9e3fb51225dbd865c9db00dc08f42",
+          "relevance_grade": 2
+        }
+      ],
+      "reference_answer": "应分析和解释审稿反馈，识别关键问题、建设性建议和需要改进的部分，并制定详细回应计划，说明如何在修订稿中解决或反驳每一点。",
+      "expected_answer_contains": [
+        "关键问题",
+        "建设性建议",
+        "回应计划",
+        "修订稿"
+      ],
+      "metadata": {
+        "category": "refusal-control",
+        "section": "解释审稿人反馈",
+        "evidence_pages": [
+          27
+        ]
+      },
+      "answerable": true
+    }
+  ]
+}

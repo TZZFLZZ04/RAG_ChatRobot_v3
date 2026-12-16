@@ -1,0 +1,43 @@
+name: Release acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      evidence:
+        description: Base64 signed acceptance statement
+        type: string
+        required: true
+      signature:
+        description: Base64 detached signature
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    uses: ./.github/workflows/offline.yml
+  acceptance:
+    needs: offline
+    if: always()
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 5
+    steps:
+      - name: Require protected source and successful regression
+        env:
+          PROTECTED: ${{ github.ref_protected }}
+          STATUS: ${{ needs.offline.result }}
+        run: test "$PROTECTED" = true && test "$STATUS" = success
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/release_attestation.py
+      - name: Verify trusted local CLI evidence
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+          EVIDENCE: ${{ inputs.evidence }}
+          SIGNATURE: ${{ inputs.signature }}
+          PUBLIC_KEY: ${{ vars.RAG_RELEASE_PUBLIC_KEY }}
+        run: python3 scripts/release_attestation.py verify

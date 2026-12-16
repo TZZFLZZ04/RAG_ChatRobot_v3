@@ -105,9 +105,11 @@ def run_rag_evaluation_task(self, payload: dict, owner_id: str) -> dict:
             )
 
         update_progress(0, total_cases)
+        options = {}
+        if "release_expected" in headers:
+            options["release_expected"] = headers["release_expected"]
         stored_report = service.run_evaluation(
-            run_request,
-            progress_callback=update_progress,
+            run_request, progress_callback=update_progress, **options,
         )
         duration_seconds = perf_counter() - started_at
         observe_celery_task(task_name=self.name, state="SUCCESS", duration_seconds=duration_seconds)

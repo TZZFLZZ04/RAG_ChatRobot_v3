@@ -59,7 +59,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--answer-mode",
-        choices=["off", "auto", "dataset", "generate"],
+        choices=["off", "auto", "dataset", "generate", "gold_evidence"],
         default="auto",
         help="Answer evaluation mode: off, auto, dataset, or generate.",
     )
@@ -68,6 +68,13 @@ def build_argument_parser() -> argparse.ArgumentParser:
         choices=["off", "auto", "require"],
         default="off",
         help="LLM judge mode: off, auto, or require.",
+    )
+    parser.add_argument(
+        "--experiment-label",
+        help=(
+            "Optional label recorded in the report, naming what this run was testing so two "
+            "reports can be told apart by intent rather than by timestamp."
+        ),
     )
     return parser
 
@@ -86,6 +93,7 @@ def build_report(
     use_rerank_override: bool | None,
     answer_mode: str,
     llm_judge_mode: str,
+    experiment_label: str | None = None,
 ):
     retrieval_service = deps.get_retrieval_service()
     evaluation_service = RagEvaluationService(
@@ -100,6 +108,7 @@ def build_report(
         use_rerank_override=use_rerank_override,
         answer_mode=answer_mode,
         llm_judge_mode=llm_judge_mode,
+        experiment_label=experiment_label,
     )
 
 
@@ -117,14 +126,24 @@ def main() -> None:
         use_rerank_override=args.use_rerank,
         answer_mode=args.answer_mode,
         llm_judge_mode=args.llm_judge_mode,
+        experiment_label=args.experiment_label,
     )
 
     report_json = json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2)
     if report_output_path is not None:
         report_output_path.parent.mkdir(parents=True, exist_ok=True)
         report_output_path.write_text(report_json, encoding="utf-8")
+        # The report is already persisted; echoing it as well risks failing the whole run
+        # on a console whose encoding cannot represent the corpus (e.g. GBK on Windows).
+        print(f"Report written to {report_output_path}")
+        return
 
-    print(report_json)
+    # No output path: the report must go to stdout, but a console that cannot encode some
+    # characters should not abort a completed evaluation.
+    stream = sys.stdout
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    stream.write(report_json.encode(encoding, errors="replace").decode(encoding))
+    stream.write("\n")
 
 
 if __name__ == "__main__":

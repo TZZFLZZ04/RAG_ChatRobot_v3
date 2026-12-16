@@ -9,21 +9,39 @@ psycopg2-binary
 celery[redis]
 redis
 prometheus-client
-opentelemetry-api
-opentelemetry-sdk
-opentelemetry-exporter-otlp-proto-http
-opentelemetry-instrumentation-fastapi
-opentelemetry-instrumentation-celery
-opentelemetry-instrumentation-sqlalchemy
-langchain
-langchain-openai
-langchain-community
-langchain-text-splitters
-langsmith==0.7.37
-openai
+# SDK, exporter and instrumentations share a semantic-conventions release. Bump together.
+opentelemetry-api==1.44.0
+opentelemetry-sdk==1.44.0
+opentelemetry-exporter-otlp-proto-http==1.44.0
+opentelemetry-instrumentation-fastapi==0.65b0
+opentelemetry-instrumentation-celery==0.65b0
+opentelemetry-instrumentation-sqlalchemy==0.65b0
+# Keep this file ASCII-only: pip decodes it with the system locale codec (GBK here), so
+# non-ASCII comments make it unreadable to pip entirely.
+#
+# The langchain family and langsmith are pinned together on purpose. langsmith was pinned
+# to ==0.7.37 while the langchain family stayed unpinned, and langchain 0.3.x requires
+# langsmith<0.2.0 -- so this file could not resolve that pair, and pip would instead pull a
+# newer langchain than the one the tests run against. The declared environment therefore
+# differed from the tested one. Bump these together and re-run the suite.
+langchain==0.3.1
+langchain-core==0.3.6
+langchain-openai==0.2.1
+langchain-community==0.3.1
+langchain-text-splitters==0.3.0
+# Declared explicitly rather than relied on transitively (proces.md section 9.4). Tracing
+# stays off unless LANGCHAIN_TRACING_V2 is set; see app/core/tracing.py for the guard.
+langsmith==0.1.129
+openai==1.50.2
+# Pinned because openai's own constraint is too loose for its own code: openai 1.50.2
+# declares httpx<1,>=0.23.0, but passes proxies= to httpx.Client, and httpx 0.28 removed that
+# parameter. A fresh install therefore got httpx 0.28.1 and every LLM/embedding call failed
+# with "Client.__init__() got an unexpected keyword argument 'proxies'" -- while the already
+# built dev environment kept working on 0.27.2, so the whole test suite stayed green. Bump
+# only together with openai, and re-run the suite in a rebuilt container rather than in place.
+httpx==0.27.2
 faiss-cpu
 pymilvus
 pypdf
 docx2txt
 pytest
-httpx

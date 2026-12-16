@@ -17,6 +17,10 @@ __pycache__/
 data/raw/*
 data/processed/*
 data/faiss_indexes/*
+data/evals/reports/*.json
+data/evals/baselines/*.json
+tmp/
+data/evals/baselines/.stage2-*.json
 !data/
 !data/raw/
 !data/processed/
@@ -27,6 +31,11 @@ data/faiss_indexes/*
 
 logs/
 *.log
+
+# Machine-specific Compose overrides (e.g. host port remaps around reserved ranges).
+# The committed docker-compose.yml stays the shared source of truth.
+docker-compose.override.yml
+docker-compose.override.yaml
 
 .faiss/
 *.db

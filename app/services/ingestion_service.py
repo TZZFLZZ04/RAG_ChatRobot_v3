@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError
 from app.core.path_utils import normalize_document_storage_path, resolve_document_storage_path
+from app.rag.evidence import compute_document_key_from_path
 from app.rag.loaders import load_documents_from_path
 from app.rag.splitters import split_documents
 from app.repositories.document_repository import DocumentRepository
@@ -36,6 +37,7 @@ class IngestionService:
                 self.document_repository.touch(document_id, file_path=stored_source_path)
                 document["file_path"] = stored_source_path
             source_path = resolve_document_storage_path(document["file_path"], self.settings)
+            document_key = compute_document_key_from_path(source_path)
             loaded_documents = load_documents_from_path(source_path)
             chunks = split_documents(
                 loaded_documents,
@@ -45,6 +47,7 @@ class IngestionService:
                 source_path=stored_source_path,
                 chunk_size=self.settings.rag_chunk_size,
                 chunk_overlap=self.settings.rag_chunk_overlap,
+                document_key=document_key,
             )
             chunk_count = self.vector_store_service.add_documents(
                 collection_id=document["collection_id"],

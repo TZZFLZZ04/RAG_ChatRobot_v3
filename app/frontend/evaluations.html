@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RAG 评估中心 | ChatRobot Enterprise RAG</title>
-    <link rel="stylesheet" href="/static/app.css?v=20260811.5" />
+    <link rel="stylesheet" href="/static/app.css?v=20261216.1" />
   </head>
   <body class="evaluation-page">
     <a class="skip-link" href="#mainContent">跳到主要内容</a>
@@ -70,7 +70,7 @@
             <section id="evaluationOverview" class="workspace-overview" aria-labelledby="evaluationTitle">
               <div class="page-heading">
                 <div><p class="eyebrow">Quality operations</p><h1 id="evaluationTitle">RAG 评估中心</h1><p>运行基线、比较历史报告，并从指标下钻到每一个失败 Case。</p></div>
-                <div class="page-heading-meta"><span>评估模式</span><strong>数据集 + LLM Judge</strong></div>
+                <div class="page-heading-meta"><span>评估模式</span><strong>规则评分 · Judge 仅诊断</strong></div>
               </div>
               <div id="evalHeroStats" class="hero-stats hidden" aria-label="评估概览">
                 <article class="hero-stat-card hero-stat-primary"><span class="hero-stat-label">可用数据集</span><strong id="evalDatasetCount" class="hero-stat-value">0</strong><small>当前账号范围</small></article>
@@ -112,6 +112,16 @@
                 <div id="evalDetailEmptyState" class="empty-state detail-empty-state">从运行记录中选择一份报告查看完整明细。</div>
                 <div id="evalDetailBody" class="hidden">
                   <div id="evalSummaryGrid" class="eval-summary-grid"></div>
+                  <div class="detail-section">
+                    <div class="subsection-header subsection-header-tight">
+                      <div>
+                        <h3>与另一份报告对比</h3>
+                        <span class="subsection-meta">配置不同则拒绝比较并说明原因，不渲染无意义的差值</span>
+                      </div>
+                    </div>
+                    <label class="field" for="evalCompareSelect"><span>基准报告</span><select id="evalCompareSelect"></select></label>
+                    <div id="evalCompareResult" class="eval-compare-result"></div>
+                  </div>
                   <div class="detail-section"><div class="subsection-header subsection-header-tight"><div><h3>逐 Case 结果</h3><span class="subsection-meta">检索、答案评分和 LLM Judge 结论</span></div></div><div id="evalCaseResults" class="eval-case-list"></div></div>
                 </div>
               </section>
@@ -122,6 +132,6 @@
     </div>
 
     <div id="evalToast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
-    <script src="/static/evaluations.js?v=20260820.1"></script>
+    <script src="/static/evaluations.js?v=20261216.1"></script>
   </body>
 </html>

@@ -39,6 +39,18 @@ class UnauthorizedError(AppException):
         super().__init__(code=code, message=message, status_code=401)
 
 
+class EmptyJudgeResponseError(ValueError):
+    """The judge returned no content at all.
+
+    Distinct from a malformed response so the retry policy can tell them apart: an empty
+    body means the model produced nothing, which is indistinguishable from a dropped
+    response and therefore worth retrying. A malformed-but-present response means the model
+    did answer, and at temperature 0 a retry would repeat it.
+
+    Subclasses ValueError to stay compatible with callers that already catch that.
+    """
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):

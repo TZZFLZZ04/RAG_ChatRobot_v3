@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import logging
 import re
@@ -10,9 +11,13 @@ from typing import Callable
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.core.path_utils import evaluation_path, evaluation_report_path
 from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.request_context import get_task_id
+from app.rag.run_identity import effective_search, release_config, worker_commit, workspace_fingerprint
 from app.schemas.rag_eval import (
     RagEvaluationDataset,
+    RagRunConfigSnapshot,
     RagEvaluationDatasetSummary,
     RagEvaluationRunRequest,
     RagEvaluationStoredReport,
@@ -52,7 +57,14 @@ class RagEvaluationReportService:
 
         datasets: list[RagEvaluationDatasetSummary] = []
         for dataset_file in dataset_files:
-            dataset = self._load_dataset(dataset_file)
+            # The evaluation tree also stores calibration sets and baseline manifests.
+            if dataset_file.suffix.lower() == ".json":
+                payload = json.loads(dataset_file.read_bytes())
+                if not isinstance(payload, dict) or "dataset_name" not in payload:
+                    continue
+                dataset = RagEvaluationDataset.model_validate(payload)
+            else:
+                dataset = self._load_dataset(dataset_file)
             datasets.append(
                 RagEvaluationDatasetSummary(
                     dataset_path=self._relative_dataset_path(dataset_file),
@@ -103,7 +115,10 @@ class RagEvaluationReportService:
         return reports
 
     def get_report(self, report_id: str) -> RagEvaluationStoredReport:
-        report_path = self.settings.eval_report_dir / f"{report_id}.json"
+        try:
+            report_path = evaluation_report_path(self.settings, report_id)
+        except ValueError as exc:
+            raise BadRequestError(code="RAG_EVAL_REPORT_PATH_INVALID", message=str(exc)) from exc
         if not report_path.exists():
             raise NotFoundError(
                 code="RAG_EVAL_REPORT_NOT_FOUND",
@@ -119,9 +134,36 @@ class RagEvaluationReportService:
         self,
         payload: RagEvaluationRunRequest,
         progress_callback: Callable[[int, int], None] | None = None,
+        release_expected: dict | None = None,
     ) -> RagEvaluationStoredReport:
         dataset_path = self._resolve_dataset_path(payload.dataset_path)
-        dataset = self._load_dataset(dataset_path)
+        raw = dataset_path.read_bytes()
+        dataset = self._load_dataset(dataset_path, raw)
+
+        commit = worker_commit()
+        fingerprint = workspace_fingerprint()
+        digest = sha256(raw).hexdigest()
+        def verify_index() -> None:
+            from app.vectorstores.milvus_store import MilvusVectorStoreBackend
+
+            expected = self.settings.embedding_index_sha256
+            if expected and MilvusVectorStoreBackend(self.settings, None).index_digest(payload.collection_id) != expected:
+                raise ValueError("Milvus snapshot mismatch.")
+
+        if release_expected is not None:
+            config = release_config(self.settings, dataset_path=payload.dataset_path,
+                                    collection_id=payload.collection_id)
+            effective = RagRunConfigSnapshot.model_validate(config)
+            effective_search(effective, dataset, payload.use_hybrid_search, payload.use_rerank)
+            config.update(answer_mode=payload.answer_mode, judge_mode=payload.llm_judge_mode,
+                          hybrid_search=effective.hybrid_search, rerank=effective.rerank)
+            top_ks = {payload.top_k or case.top_k or dataset.default_top_k or self.settings.rag_top_k
+                      for case in dataset.cases}
+            actual = dict(code_commit=commit, workspace_fingerprint=fingerprint, dataset_sha256=digest,
+                          dataset_version=dataset.dataset_version, config=config)
+            if actual != release_expected or top_ks != {config["top_k"]}:
+                raise ValueError("Worker build, dataset or configuration mismatch before inference.")
+            verify_index()
 
         report = self.evaluation_service.evaluate_retrieval_dataset(
             dataset,
@@ -134,9 +176,16 @@ class RagEvaluationReportService:
             progress_callback=progress_callback,
         )
 
+        if release_expected is not None:
+            verify_index()
+        if report.summary.run_config is not None:
+            report.summary.run_config.dataset_sha256 = digest
         created_at = _utc_now()
         report_id = self._build_report_id(dataset.dataset_name)
         stored_report = RagEvaluationStoredReport(
+            task_id=get_task_id(),
+            code_commit=commit,
+            workspace_fingerprint=fingerprint,
             report_id=report_id,
             report_filename=f"{report_id}.json",
             dataset_path=self._relative_dataset_path(dataset_path),
@@ -147,7 +196,7 @@ class RagEvaluationReportService:
         )
 
         if payload.persist:
-            report_path = self.settings.eval_report_dir / stored_report.report_filename
+            report_path = evaluation_report_path(self.settings, report_id)
             report_path.write_text(
                 json.dumps(stored_report.model_dump(mode="json"), ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -156,10 +205,9 @@ class RagEvaluationReportService:
         return stored_report
 
     def _resolve_dataset_path(self, dataset_path: str) -> Path:
-        requested_path = (self.settings.eval_data_dir / dataset_path).resolve()
-        eval_root = self.settings.eval_data_dir.resolve()
-
-        if eval_root not in requested_path.parents and requested_path != eval_root:
+        try:
+            requested_path = evaluation_path(self.settings.eval_data_dir, dataset_path)
+        except ValueError:
             raise BadRequestError(
                 code="RAG_EVAL_DATASET_PATH_INVALID",
                 message="Dataset path must stay within data/evals.",
@@ -187,7 +235,7 @@ class RagEvaluationReportService:
     def _is_dataset_file(self, file_path: Path) -> bool:
         reports_root = self.settings.eval_report_dir.resolve()
         resolved = file_path.resolve()
-        return reports_root not in resolved.parents and resolved != reports_root
+        return self.settings.eval_data_dir.resolve() in resolved.parents and not resolved.is_relative_to(reports_root)
 
     def _build_report_id(self, dataset_name: str) -> str:
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -200,17 +248,19 @@ class RagEvaluationReportService:
             *self.settings.eval_data_dir.rglob("*.jsonl"),
         ]
 
-    def _load_dataset(self, dataset_path: Path) -> RagEvaluationDataset:
+    def _load_dataset(self, dataset_path: Path, raw: bytes | None = None) -> RagEvaluationDataset:
+        if raw is None:
+            raw = dataset_path.read_bytes()
         if dataset_path.suffix.lower() == ".jsonl":
-            return self._load_jsonl_dataset(dataset_path)
-        return RagEvaluationDataset.model_validate_json(dataset_path.read_text(encoding="utf-8"))
+            return self._load_jsonl_dataset(dataset_path, raw.decode("utf-8"))
+        return RagEvaluationDataset.model_validate_json(raw)
 
-    def _load_jsonl_dataset(self, dataset_path: Path) -> RagEvaluationDataset:
+    def _load_jsonl_dataset(self, dataset_path: Path, content: str) -> RagEvaluationDataset:
         cases = []
         dataset_name = dataset_path.stem
         description = "JSONL RAG evaluation dataset"
 
-        for line_number, raw_line in enumerate(dataset_path.read_text(encoding="utf-8").splitlines(), start=1):
+        for line_number, raw_line in enumerate(content.splitlines(), start=1):
             line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue

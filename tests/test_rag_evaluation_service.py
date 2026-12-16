@@ -14,6 +14,19 @@ class FakeVectorStoreService:
         self.dense_results = dense_results or []
         self.keyword_results = keyword_results or []
 
+    def embed_query(self, query: str) -> list[float]:
+        return [0.1, 0.2, 0.3]
+
+    def similarity_search_by_vector(
+        self,
+        *,
+        collection_id: str,
+        query_vector: list[float],
+        top_k: int,
+        score_threshold: float = 0.0,
+    ):
+        return list(self.dense_results)
+
     def similarity_search(self, *, collection_id: str, query: str, top_k: int, score_threshold: float = 0.0):
         return list(self.dense_results)
 
@@ -65,6 +78,7 @@ def build_evaluation_service(
         rag_eval_llm_judge_model="gpt-4o-mini",
         rag_eval_llm_max_retries=retry_count,
         rag_eval_llm_retry_base_seconds=retry_base_seconds,
+        observability_tracing_enabled=False,
     )
     retrieval_service = RetrievalService(vector_store_service, settings)
     return RagEvaluationService(
@@ -197,6 +211,21 @@ def test_evaluate_retrieval_case_prefers_chunk_labels_when_present() -> None:
     assert result.document_metrics.mrr_at_k == 1.0
     assert result.latency_metrics is not None
     assert result.latency_metrics.retrieval_ms >= 0
+    assert result.latency_metrics.query_embedding_ms >= 0
+    assert result.latency_metrics.dense_search_ms >= 0
+    assert result.latency_metrics.keyword_search_ms >= 0
+    assert result.latency_metrics.fusion_ms >= 0
+    assert result.latency_metrics.rerank_ms >= 0
+    retrieval_phase_total = sum(
+        (
+            result.latency_metrics.query_embedding_ms,
+            result.latency_metrics.dense_search_ms,
+            result.latency_metrics.keyword_search_ms,
+            result.latency_metrics.fusion_ms,
+            result.latency_metrics.rerank_ms,
+        )
+    )
+    assert retrieval_phase_total <= result.latency_metrics.retrieval_ms + 0.005
 
 
 def test_evaluate_retrieval_case_scores_expected_sources() -> None:
@@ -494,6 +523,46 @@ def test_evaluate_retrieval_case_generates_answer_when_requested() -> None:
     assert result.answer == "员工年假制度包含年假天数和审批流程。"
     assert result.answer_metrics is not None
     assert result.answer_metrics.overall_answer_score > 0.5
+    assert result.latency_metrics.context_build_ms >= 0
+    assert result.latency_metrics.answer_generation_ms >= 0
+
+
+def test_latency_summary_aggregates_each_phase() -> None:
+    service = build_evaluation_service(
+        FakeVectorStoreService(dense_results=[make_chunk("chunk-1", score=0.9)]),
+        answer_generator=lambda query, chunks: "员工年假制度包含年假天数和审批流程。",
+    )
+    dataset = RagEvaluationDataset.model_validate(
+        {
+            "dataset_name": "timing-eval",
+            "default_collection_id": "collection-1",
+            "cases": [
+                {
+                    "case_id": "case-1",
+                    "query": "员工年假制度是什么？",
+                    "relevant_document_ids": ["document-1"],
+                }
+            ],
+        }
+    )
+
+    report = service.evaluate_retrieval_dataset(dataset, answer_mode="generate")
+    summary = report.summary.latency_metrics
+
+    assert summary is not None
+    for phase in (
+        "query_embedding",
+        "dense_search",
+        "keyword_search",
+        "fusion",
+        "rerank",
+        "context_build",
+        "answer_generation",
+    ):
+        assert getattr(summary, f"avg_{phase}_ms") is not None
+        assert getattr(summary, f"p50_{phase}_ms") is not None
+        assert getattr(summary, f"p95_{phase}_ms") is not None
+        assert getattr(summary, f"max_{phase}_ms") is not None
 
 
 def test_evaluate_retrieval_case_records_note_when_dataset_answer_missing() -> None:

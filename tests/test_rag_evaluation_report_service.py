@@ -43,7 +43,7 @@ class FakeRagEvaluationService:
                 "summary": {
                     "dataset_name": dataset.dataset_name,
                     "total_cases": len(dataset.cases),
-                    "top_k": dataset.default_top_k,
+                    "top_k": dataset.default_top_k or 5,
                     "primary_metrics": {
                         "case_count": len(dataset.cases),
                         "precision_at_k": 1.0,
@@ -300,3 +300,13 @@ def test_run_evaluation_rejects_report_directory_as_dataset_source(tmp_path: Pat
         assert "report files cannot be used" in str(exc).lower()
     else:
         raise AssertionError("Expected dataset source validation to fail.")
+
+
+def test_catalog_excludes_calibration_and_baselines(tmp_path):
+    service, _ = build_service(tmp_path)
+    root = service.settings.eval_data_dir
+    write_dataset(root, "main.json")
+    (root / "baselines").mkdir()
+    (root / "baselines" / "baseline.json").write_text('{"runs": []}')
+    (root / "judge_calibration_set.json").write_text('{"cases": [{"variants": []}]}')
+    assert [d.dataset_path for d in service.list_datasets()] == ["main.json"]
