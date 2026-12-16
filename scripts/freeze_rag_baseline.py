@@ -237,11 +237,12 @@ def build_baseline_artifact(
     *,
     reports: list[dict[str, Any]],
     run_metadata: list[dict[str, Any]],
+    historical: bool = False,
 ) -> dict[str, Any]:
     if len(reports) < 3 or len(reports) != len(run_metadata):
         raise ValueError("A baseline requires matching metadata for at least three reports.")
 
-    verified = [validate_stored(stored) for stored in reports]
+    verified = [validate_stored(stored, historical=historical) for stored in reports]
     for field in ("report_id", "task_id", "report_sha256"):
         require(len({item[field] for item in verified}) == len(reports), f"Duplicate {field}.")
     for item, metadata in zip(verified, run_metadata, strict=True):
@@ -416,18 +417,33 @@ def _load_inputs(metadata_paths: list[str]) -> tuple[list[dict[str, Any]], list[
     return reports, metadata
 
 
+class RetrievalMismatch(RuntimeError):
+    """Strict retrieval equality failed after input validation."""
+
+
 def analyze(args: argparse.Namespace, *, persist: bool) -> None:
     reports, metadata = _load_inputs(args.metadata)
-    artifact = build_baseline_artifact(reports=reports, run_metadata=metadata)
+    artifact = build_baseline_artifact(reports=reports, run_metadata=metadata, historical=not persist)
+    diagnostics = getattr(args, "diagnostics", None)
+    if diagnostics:
+        from scripts.retrieval_diagnostics import diagnose
+
+        index_path = getattr(args, "context_index", None)
+        indices = json.loads(Path(index_path).read_text(encoding="utf-8")) if index_path else None
+        summary = diagnose([item["report"] for item in reports], rrf_k=get_settings().rag_hybrid_rrf_k,
+                           context_index=indices)
+        summary["consistent"] = artifact["determinism"]["consistent"]
+        write_new(Path(diagnostics), summary)
     if not artifact["determinism"]["consistent"]:
-        raise RuntimeError("Deterministic retrieval results differ; baseline cannot be frozen.")
+        raise RetrievalMismatch("Deterministic retrieval results differ; baseline cannot be frozen.")
     if persist and artifact["recommendation"]["extend_to_five_runs"]:
         raise RuntimeError("Retrieval p95 sigma is below 100ms; extend the baseline to five runs.")
     if persist:
         output_path = Path(args.output)
         write_new(output_path, artifact)
         print(f"baseline={output_path}", flush=True)
-    print(json.dumps(artifact, ensure_ascii=False, indent=2), flush=True)
+    if not diagnostics:
+        print(json.dumps(artifact, ensure_ascii=False, indent=2), flush=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -450,6 +466,9 @@ def build_parser() -> argparse.ArgumentParser:
     for command in ("analyze", "freeze"):
         command_parser = subparsers.add_parser(command)
         command_parser.add_argument("--metadata", action="append", required=True)
+        if command == "analyze":
+            command_parser.add_argument("--diagnostics", help="Write a new redacted pairwise JSON summary.")
+            command_parser.add_argument("--context-index", help="Local content-bound chunk indices for diagnostics.")
         if command == "freeze":
             command_parser.add_argument("--output", required=True)
 
@@ -463,7 +482,19 @@ def main() -> None:
     elif args.command == "run":
         run_once(args)
     elif args.command == "analyze":
-        analyze(args, persist=False)
+        if args.context_index and not args.diagnostics:
+            raise SystemExit("--context-index requires --diagnostics")
+        if not args.diagnostics:
+            analyze(args, persist=False)
+            return
+        try:
+            analyze(args, persist=False)
+        except RetrievalMismatch as exc:
+            print(str(exc), file=sys.stderr)
+            raise SystemExit(1) from None
+        except (ValueError, KeyError, TypeError, OSError, ArithmeticError, AttributeError) as exc:
+            # Validation errors may contain the original reports or local paths.
+            raise SystemExit(f"Diagnostic input or output invalid ({type(exc).__name__}).") from None
     else:
         analyze(args, persist=True)
 

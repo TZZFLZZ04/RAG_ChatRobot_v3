@@ -267,3 +267,79 @@ def test_release_image_checks_before_celery_consumes(monkeypatch):
     monkeypatch.setattr(start, "worker_commit", lambda: None)
     start.main()
     assert events == ["checked", "empty", "celery", "celery"]
+
+
+def test_analyze_diagnostics_block_freeze_and_redact(runs, tmp_path, monkeypatch, capsys):
+    make, settings = runs
+    args = []
+    for ms in (100, 200, 300):
+        stored, meta = make(ms)
+        if ms == 200:
+            stored["report"]["case_results"][0]["retrieved"][0]["score"] = 0.900001
+            (settings.eval_report_dir / stored["report_filename"]).write_text(json.dumps(stored))
+            meta.update(freeze.validate_stored(stored))
+        path = tmp_path / meta["task_id"]
+        path.write_text(json.dumps(meta))
+        args.extend(["--metadata", str(path)])
+    target = tmp_path / "diagnosis.json"
+    monkeypatch.setattr(sys, "argv", ["cli", "analyze", *args, "--diagnostics", str(target)])
+    with pytest.raises(SystemExit) as exc:
+        freeze.main()
+    assert exc.value.code == 1
+    raw = target.read_text()
+    assert json.loads(raw)["score_cases"] == 1
+    stdout, stderr = capsys.readouterr()
+    assert "Deterministic retrieval results differ" in stderr
+    for secret in ("query 0", "synthetic evidence", "never-export", "a.pdf"):
+        assert secret not in raw + stdout + stderr
+    baseline = tmp_path / "baseline.json"
+    with pytest.raises(RuntimeError, match="Deterministic"):
+        freeze.analyze(freeze.build_parser().parse_args(["freeze", *args, "--output", str(baseline)]),
+                       persist=True)
+    assert not baseline.exists()
+
+
+def test_offline_or_missing_identity_cannot_be_released(runs):
+    make, _ = runs
+    stored, _ = make()
+    snapshot = stored["report"]["summary"]["run_config"]
+    snapshot["measurement_mode"] = "retrieval_only"
+    with pytest.raises(ValueError):
+        freeze.validate_stored(stored)
+    snapshot["measurement_mode"] = "end_to_end"
+    snapshot.pop("embedding_identity", None)
+    with pytest.raises(ValueError):
+        freeze.validate_stored(stored)
+
+
+def test_snapshot_rechecked_before_paid_inference(runs, monkeypatch):
+    from app.core.config import LOCAL_COLLECTION
+    from app.rag.run_identity import release_config, workspace_fingerprint
+    make, settings = runs
+    stored, meta = make()
+    settings.embedding_provider = "local"
+    settings.milvus_collection = LOCAL_COLLECTION
+    settings.embedding_index_sha256 = "a"*64
+    config = release_config(settings, dataset_path=stored["dataset_path"], collection_id="collection")
+    expected = dict(code_commit="a"*40, workspace_fingerprint=workspace_fingerprint(),
+                    dataset_version=meta["dataset_version"], dataset_sha256=meta["dataset_sha256"], config=config)
+    monkeypatch.setattr("app.vectorstores.milvus_store.MilvusVectorStoreBackend.index_digest",
+                        lambda *args: "b"*64)
+    with pytest.raises(ValueError, match="snapshot"):
+        RagEvaluationReportService(settings, None).run_evaluation(
+            RagEvaluationRunRequest(dataset_path=stored["dataset_path"], collection_id="collection",
+                                    answer_mode="generate"), release_expected=expected)
+
+
+def test_local_generate_baseline_is_separate_from_cloud(runs):
+    from app.core.config import LOCAL_COLLECTION
+
+    make, settings = runs
+    cloud, _ = make()
+    settings.embedding_provider = "local"
+    settings.milvus_collection = LOCAL_COLLECTION
+    settings.embedding_index_sha256 = "a" * 64
+    reports, metadata = zip(*(make(ms) for ms in (100, 200, 300)))
+    baseline = freeze.build_baseline_artifact(reports=list(reports), run_metadata=list(metadata))
+    assert baseline["traceability"]["config"]["embedding_identity"]["provider"] == "local"
+    assert reports[0]["report"]["summary"]["run_config"] != cloud["report"]["summary"]["run_config"]

@@ -87,7 +87,7 @@ def test_evaluations_page_serves_frontend() -> None:
     assert script_response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     assert "RAG Evaluation" in response.text
-    assert "/static/evaluations.js?v=20261214.1" in response.text
+    assert "/static/evaluations.js?v=20261216.1" in response.text
     assert 'id="evalHeroStats" class="hero-stats hidden"' in response.text
     assert 'for="evalDatasetSelect"' in response.text
     assert 'for="evalCollectionSelect"' in response.text

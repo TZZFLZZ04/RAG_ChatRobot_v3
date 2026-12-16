@@ -63,6 +63,8 @@ const elements = {
 const QUALITY_REGRESSION_TOLERANCE = 0.02;
 
 const COMPARABILITY_KEYS = [
+  "measurement_mode",
+  "embedding_identity",
   "dataset_version",
   "dataset_sha256",
   "answer_mode",
@@ -367,7 +369,8 @@ function comparabilityConfig(summary) {
   const snapshot = summary?.run_config || {};
   Object.keys(snapshot).forEach((key) => {
     if (snapshot[key] !== null && snapshot[key] !== undefined) {
-      config[key] = snapshot[key];
+      config[key] = key === "embedding_identity"
+        ? JSON.stringify(snapshot[key], Object.keys(snapshot[key]).sort()) : snapshot[key];
     }
   });
   return config;
@@ -559,6 +562,7 @@ function renderActiveReport() {
   const configParts = [
     summary.dataset_version ? `labels=${summary.dataset_version}` : null,
     config.vector_backend ? `backend=${config.vector_backend}` : null,
+    config.measurement_mode ? `mode=${config.measurement_mode}` : null,
     config.embedding_model ? `embed=${config.embedding_model}` : null,
     config.chunk_size ? `chunk=${config.chunk_size}/${config.chunk_overlap ?? "-"}` : null,
     `top_k=${summary.top_k}`,

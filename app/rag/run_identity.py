@@ -33,11 +33,33 @@ def report_digest(value: dict | list) -> str:
     return sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def embedding_identity(settings: Settings) -> dict:
+    if settings.embedding_provider == "local":
+        from app.services.local_embedding import identity
+
+        info = identity(settings)
+        endpoint = settings.local_embedding_base_url
+    else:
+        endpoint = settings.openai_base_url
+        info = dict(provider="cloud", model=settings.openai_embedding_model,
+                    dimension=4096 if settings.openai_embedding_model == "qwen3-embedding-8b" else None,
+                    revision=None, dtype=None, normalization=None, template="raw",
+                    encoding=settings.openai_embedding_encoding_format)
+    return dict(info, endpoint_sha256=sha256(endpoint.encode()).hexdigest(),
+                index_sha256=settings.embedding_index_sha256,
+                candidate_multiplier=settings.rag_hybrid_candidate_multiplier,
+                rrf_k=settings.rag_hybrid_rrf_k, keyword_threshold=settings.rag_keyword_score_threshold,
+                score_threshold=settings.rag_score_threshold, metric=settings.milvus_metric_type,
+                consistency=settings.milvus_consistency_level, index_type=settings.milvus_index_type)
+
+
 def config_snapshot(settings: Settings | None, collection_id: str | None) -> RagRunConfigSnapshot:
     endpoint = getattr(settings, "openai_base_url", None)
+    space = embedding_identity(settings) if isinstance(settings, Settings) else None
     return RagRunConfigSnapshot(
+        embedding_identity=space,
         vector_backend=getattr(settings, "vector_backend", None),
-        embedding_model=getattr(settings, "openai_embedding_model", None),
+        embedding_model=space["model"] if space else getattr(settings, "openai_embedding_model", None),
         answer_model=getattr(settings, "openai_model", None),
         endpoint_sha256=sha256(endpoint.encode()).hexdigest() if endpoint else None,
         milvus_collection=getattr(settings, "milvus_collection", None),
@@ -64,8 +86,10 @@ def effective_search(snapshot: RagRunConfigSnapshot, dataset: RagEvaluationDatas
 
 
 def release_config(settings: Settings, *, dataset_path: str, collection_id: str) -> dict:
+    if settings.embedding_provider == "local" and not settings.embedding_index_sha256:
+        raise ValueError("Local release requires a verified index snapshot.")
     return {
         **config_snapshot(settings, collection_id).model_dump(exclude={"dataset_sha256"}),
         "top_k": settings.rag_top_k, "dataset_path": dataset_path,
-        "answer_mode": "generate", "judge_mode": "off", "judge_model": None,
+        "measurement_mode": "end_to_end", "answer_mode": "generate", "judge_mode": "off", "judge_model": None,
     }

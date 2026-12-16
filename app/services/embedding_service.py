@@ -21,6 +21,11 @@ class EmbeddingService:
 
     def get_embeddings(self) -> OpenAIEmbeddings:
         if self._embeddings is None:
+            if getattr(self.settings, "embedding_provider", "cloud") == "local":
+                from app.services.local_embedding import LocalEmbeddings
+
+                self._embeddings = LocalEmbeddings(self.settings)
+                return self._embeddings
             if not self.settings.openai_api_key:
                 raise ServiceUnavailableError(
                     code="OPENAI_API_KEY_MISSING",

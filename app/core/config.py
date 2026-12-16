@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,7 +12,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+LOCAL_COLLECTION = "chatrobot_documents_qwen3_local_1024"
+QWEN_REVISION = "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+QWEN_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+QUERY_PREFIX = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+
+
 class Settings(BaseSettings):
+    embedding_provider: Literal["cloud", "local"] = "cloud"
+    local_embedding_model: Literal[QWEN_MODEL] = QWEN_MODEL
+    local_embedding_revision: Literal[QWEN_REVISION] = QWEN_REVISION
+    local_embedding_device: Literal["cuda", "cpu"] = "cuda"
+    local_embedding_dtype: Literal["float16", "float32"] = "float16"
+    local_embedding_dimension: int = Field(default=1024, ge=1024, le=1024)
+    local_embedding_batch_size: int = Field(default=1, ge=1, le=8)
+    local_embedding_base_url: str = "http://127.0.0.1:8876"
+    local_embedding_cache_dir: Path = Path("tmp/qwen")
+    local_embedding_timeout: float = Field(default=60, gt=0)
+    embedding_index_sha256: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+
     app_name: str = "ChatRobot Enterprise RAG"
     app_env: str = "dev"
     app_debug: bool = True
@@ -132,6 +152,19 @@ class Settings(BaseSettings):
     )
 
     def model_post_init(self, __context: object) -> None:
+        self.local_embedding_cache_dir = (PROJECT_ROOT / self.local_embedding_cache_dir).resolve()
+        if self.embedding_provider == "local":
+            if self.vector_backend != "milvus" or self.milvus_collection != LOCAL_COLLECTION:
+                raise ValueError("Local embeddings require the dedicated 1024-dimensional Milvus collection.")
+            url = urlsplit(self.local_embedding_base_url)
+            if (url.scheme != "http" or url.hostname not in {"127.0.0.1", "host.docker.internal"}
+                    or url.netloc != f"{url.hostname}:{url.port}" or not url.port or url.path not in ("", "/")
+                    or url.query or url.fragment):
+                raise ValueError("Expected an explicit local embedding service host and port.")
+            if self.local_embedding_device == "cpu" and self.local_embedding_dtype != "float32":
+                raise ValueError("CPU inference requires float32.")
+        elif self.milvus_collection == LOCAL_COLLECTION:
+            raise ValueError("Cloud embeddings cannot access the local collection.")
         self.data_dir = (PROJECT_ROOT / self.data_dir).resolve()
         defaults = {"eval_data_dir": "evals", "raw_data_dir": "raw",
                     "processed_data_dir": "processed", "faiss_index_dir": "faiss_indexes"}

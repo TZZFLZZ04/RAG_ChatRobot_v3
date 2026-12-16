@@ -556,6 +556,8 @@ class RagRunConfigSnapshot(BaseModel):
     baseline and silently defeat the comparability check.
     """
 
+    measurement_mode: str | None = None
+    embedding_identity: dict[str, Any] | None = None
     endpoint_sha256: str | None = None
     dataset_sha256: str | None = None
     answer_mode: str | None = None

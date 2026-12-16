@@ -143,6 +143,13 @@ class RagEvaluationReportService:
         commit = worker_commit()
         fingerprint = workspace_fingerprint()
         digest = sha256(raw).hexdigest()
+        def verify_index() -> None:
+            from app.vectorstores.milvus_store import MilvusVectorStoreBackend
+
+            expected = self.settings.embedding_index_sha256
+            if expected and MilvusVectorStoreBackend(self.settings, None).index_digest(payload.collection_id) != expected:
+                raise ValueError("Milvus snapshot mismatch.")
+
         if release_expected is not None:
             config = release_config(self.settings, dataset_path=payload.dataset_path,
                                     collection_id=payload.collection_id)
@@ -156,6 +163,7 @@ class RagEvaluationReportService:
                           dataset_version=dataset.dataset_version, config=config)
             if actual != release_expected or top_ks != {config["top_k"]}:
                 raise ValueError("Worker build, dataset or configuration mismatch before inference.")
+            verify_index()
 
         report = self.evaluation_service.evaluate_retrieval_dataset(
             dataset,
@@ -168,6 +176,8 @@ class RagEvaluationReportService:
             progress_callback=progress_callback,
         )
 
+        if release_expected is not None:
+            verify_index()
         if report.summary.run_config is not None:
             report.summary.run_config.dataset_sha256 = digest
         created_at = _utc_now()

@@ -27,6 +27,8 @@ from app.rag.regression_gate import (
 )
 
 CONFIG = {
+    "measurement_mode": "end_to_end",
+    "embedding_identity": {"provider": "cloud", "model": "nvidia/nemotron-3-embed-1b:free"},
     "dataset_sha256": "a" * 64,
     "answer_model": "answer",
     "endpoint_sha256": "b" * 64,

@@ -126,8 +126,25 @@ class MilvusVectorStoreBackend:
             self._collection = None
             self._collection_dim = None
 
-    def _ensure_collection(self, embedding_dim: int):
+    def space_description(self) -> str:
+        if self.settings.embedding_provider == "local":
+            from app.services.local_embedding import space_id
+            return "ChatRobot local " + space_id(self.settings)
+        return "ChatRobot document chunks"
+
+    def check_space(self, collection, dimension: int | None) -> None:
+        if self.settings.embedding_provider == "local":
+            if dimension != self.settings.local_embedding_dimension:
+                self._raise_dimension_mismatch(self.settings.local_embedding_dimension, dimension)
+            if collection.description != self.space_description():
+                raise ValueError("Milvus collection embedding identity mismatch.")
+
+    def _ensure_collection(self, embedding_dim: int, *, create_only: bool = False):
         with self._cache_lock:
+            if self.settings.embedding_provider == "local" and embedding_dim != 1024:
+                self._raise_dimension_mismatch(1024, embedding_dim)
+            if create_only and self._collection is not None:
+                raise ValueError("Refusing to append to an existing collection.")
             self._connect()
             if self._collection is not None:
                 if self._collection_dim and int(self._collection_dim) != int(embedding_dim):
@@ -138,12 +155,15 @@ class MilvusVectorStoreBackend:
             collection_name = self.settings.milvus_collection
 
             if symbols.utility.has_collection(collection_name, using=self._alias):
+                if create_only:
+                    raise ValueError("Target appeared during encoding. Refusing to append.")
                 collection = symbols.Collection(collection_name, using=self._alias)
                 vector_field = next(
                     (field for field in collection.schema.fields if field.name == "embedding"),
                     None,
                 )
                 existing_dim = getattr(vector_field, "params", {}).get("dim") if vector_field else None
+                self.check_space(collection, existing_dim)
                 if existing_dim and int(existing_dim) != int(embedding_dim):
                     self._raise_dimension_mismatch(embedding_dim, existing_dim)
                 collection.load()
@@ -200,7 +220,7 @@ class MilvusVectorStoreBackend:
             ]
             schema = symbols.CollectionSchema(
                 fields=fields,
-                description="ChatRobot document chunks",
+                description=self.space_description(),
                 enable_dynamic_field=False,
             )
             collection = symbols.Collection(
@@ -247,9 +267,23 @@ class MilvusVectorStoreBackend:
                 None,
             )
             existing_dim = getattr(vector_field, "params", {}).get("dim") if vector_field else None
+            self.check_space(collection, existing_dim)
             self._collection = collection
             self._collection_dim = int(existing_dim) if existing_dim else None
             return collection
+
+    def index_digest(self, collection_id: str) -> str:
+        from app.vectorstores.snapshot import read_rows, snapshot
+
+        try:
+            collection = self._get_collection_if_exists()
+            if collection is None or not self._collection_dim:
+                raise ValueError("Missing Milvus index snapshot.")
+            return snapshot(read_rows(collection, collection_id), self._collection_dim)["digest"]
+        finally:
+            if self._connected:
+                self.symbols.connections.disconnect(self._alias)
+                self._connected = False
 
     def _normalize_score(self, raw_score: float) -> float:
         metric = self.settings.milvus_metric_type.upper()

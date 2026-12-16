@@ -42,6 +42,8 @@ QUALITY_REGRESSION_TOLERANCE = 0.02
 #   top_k            - changes what "at k" means in every retrieval metric
 #   chunk_size / chunk_overlap - changes coverage of every evidence span
 COMPARABILITY_KEYS = (
+    "measurement_mode",
+    "embedding_identity",
     "dataset_version",
     "dataset_sha256",
     "answer_mode",

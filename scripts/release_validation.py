@@ -8,7 +8,7 @@ from typing import Any
 from app.core.config import Settings, get_settings
 from app.core.path_utils import evaluation_path
 from app.rag.abstention import score_abstention
-from app.rag.regression_gate import check_comparability, valid_number
+from app.rag.regression_gate import COMPARABILITY_KEYS, check_comparability, valid_number
 from app.rag.run_identity import release_config as _config_snapshot, report_digest, workspace_fingerprint
 from app.schemas.rag_eval import RagEvaluationDataset, RagEvaluationStoredReport
 from app.services.rag_evaluation_service import RagEvaluationService
@@ -41,12 +41,25 @@ def _validate_run(report: dict[str, Any]) -> dict[str, int]:
             "judge_count": sum(bool(c.get("llm_judge_metrics")) for c in cases)}
 
 
-def validate_stored(stored: dict, settings: Settings | None = None) -> dict:
+def validate_stored(stored: dict, settings: Settings | None = None, *, historical: bool = False) -> dict:
     row = RagEvaluationStoredReport.model_validate(stored, strict=True)
     report = row.report
     summary = report.summary
     config = summary.run_config
-    require(config and config.model_fields_set >= set(type(config).model_fields), "Missing worker snapshot fields.")
+    require(config is not None, "Missing worker snapshot.")
+    # December 15 reports predate space identity. Read them only for non-persisting analysis.
+    added = {"embedding_identity", "measurement_mode"}
+    legacy = historical and config.model_fields_set.isdisjoint(added)
+    omitted = added if legacy else set()
+    require(config.model_fields_set >= set(type(config).model_fields) - omitted, "Missing worker snapshot fields.")
+    if not legacy:
+        space = config.embedding_identity or {}
+        require(config.measurement_mode == "end_to_end" and space.get("provider") in {"cloud", "local"}
+                and space.get("model") == config.embedding_model, "Missing or invalid embedding identity.")
+        if space["provider"] == "local":
+            require(all(space.get(k) for k in ("revision", "dtype", "template", "normalization", "index_sha256",
+                                               "endpoint_sha256")) and space.get("dimension") == 1024,
+                    "Incomplete local embedding identity.")
     require(row.report_id.strip() and row.report_filename == f"{row.report_id}.json" and
             row.task_id and row.task_id.strip(), "Missing report or task identity.")
     require(re.fullmatch("[0-9a-f]{40}", row.code_commit or "") and
@@ -58,10 +71,11 @@ def validate_stored(stored: dict, settings: Settings | None = None) -> dict:
             "Expected generated answers on Milvus.")
     require(row.llm_judge_mode == config.judge_mode == "off" and config.judge_model is None and
             summary.judge_provenance is None and summary.llm_judge_metrics is None, "Expected Judge off.")
-    snapshot = config.model_dump(exclude={"dataset_sha256"})
+    snapshot = config.model_dump(exclude={"dataset_sha256"} | omitted)
     snapshot.update(top_k=summary.top_k, dataset_path=row.dataset_path)
     comparable = dict(snapshot, dataset_version=summary.dataset_version, dataset_sha256=digest)
-    require(not check_comparability(baseline_config=comparable, candidate_config=comparable),
+    require(not check_comparability(baseline_config=comparable, candidate_config=comparable,
+                                    keys=[k for k in COMPARABILITY_KEYS if k not in omitted]),
             "Incomplete comparison configuration.")
     success = _validate_run(stored["report"])
     n = len(dataset.cases)

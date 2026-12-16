@@ -59,7 +59,8 @@ def main() -> int:
         collection_dim=collection_dim,
         embedding_dim=embedding_dim,
         collection_name=settings.milvus_collection,
-        embedding_model=settings.openai_embedding_model,
+        embedding_model=(settings.local_embedding_model if settings.embedding_provider == "local"
+                         else settings.openai_embedding_model),
     )
 
     print(f"embedding model : {result.embedding_model} (dim={result.embedding_dim})")

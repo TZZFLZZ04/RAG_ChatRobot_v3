@@ -164,6 +164,7 @@ class RagEvaluationService:
         )
         snapshot = summary.run_config
         effective_search(snapshot, dataset, use_hybrid_search_override, use_rerank_override)
+        snapshot.measurement_mode = {"off": "retrieval_only", "generate": "end_to_end"}.get(answer_mode, answer_mode)
         snapshot.answer_mode = answer_mode
         snapshot.judge_mode = llm_judge_mode
         snapshot.judge_model = summary.judge_provenance.judge_model if summary.judge_provenance else None
