@@ -618,6 +618,41 @@ Judge 默认关闭，实际模型、评分和耗时均为空。诊断时单独�
 
 回答耗时直接读取 `p95_answer_total_ms`，包括检索、上下文组装和生成，不代表流式首字或 HTTP 全链路耗时。报告保留逐轮值、均值、样本 σ 和有效数。质量 σ 大于 0.02 时调查并记录原因，不调宽阈值。单次报告看板仅辅助对比。
 
+### 本地签名预检
+
+在仓库根目录使用 Python 3.11。PowerShell 7 可先列出 PATH 中各版本，再测试实际能力。
+
+```powershell
+Get-Command openssl -All | ForEach-Object { $_.Source; & $_.Source version }
+python scripts/release_attestation.py preflight
+if ($LASTEXITCODE) { throw '缺少可用的 OpenSSL，停止验收' }
+python -m pytest tests/test_release_ci.py -q
+```
+
+签名、验签和测试均按 PATH 内绝对目录的顺序，选用首个能生成 P-256 密钥、导出公钥、完成 SHA-256 签名并拒绝被篡改消息的可执行文件。仅使用可信安装目录。预检在临时目录中使用一次性密钥，不读取发布私钥，不修改 PATH。旧版本可能对未知命令返回成功却不生成文件。若均不通过，在当前终端将可用安装的目录置前再预检，不跳过签名测试。
+
+### 离线检索差异诊断
+
+已有至少三轮元数据时，在下文定义的 `$inputs` 和 `$batch` 上运行。无需 Worker、Redis、向量库或模型。仅使用本机题集、报告及配置。
+
+```powershell
+$diagnosis = Join-Path $batch ("diff-" + [guid]::NewGuid().ToString() + ".json")
+python scripts/freeze_rag_baseline.py analyze @inputs --diagnostics $diagnosis
+$status = $LASTEXITCODE
+if (Test-Path -LiteralPath $diagnosis) { Get-Content -Raw -LiteralPath $diagnosis }
+if ($status) { throw '一致性或输入校验失败，禁止冻结' }
+```
+
+先核对报告、数据版本、摘要及独立任务。比较失败仍写入新诊断文件并返回非零，输入无效时不生成诊断。该文件不包含原问题、块正文、回答、向量或凭据。题和块以 ID 的 SHA-256 前 16 位标识，仍按本地资料保管。轮次从 1 开始，按参数顺序编号。各对按题和块 ID 对齐，区分集合变化、同集合换位和同块分数变化，跨对按题去重。仅向量分数发生变化的块纳入计数。缺少序号等信息时上下文标为 `unknown`，不能据前若干名推断实际输入。
+
+`dense_rank_replay` 在向量名次或最终分数变化的同块上固定左轮文本和关键词名次，用当前配置的 RRF 常数和原重排函数检验两轮分数。该常数未记入旧报告，复算结果只能解释差异传播。全部 Top-K 顺序和分数仍执行原始严格比较。诊断不能替代基线、拒答报告或提速证据。
+
+可选传入 `--context-index <本地 JSON 文件>`。在只读快照中依次核对文档 ID、块 ID、来源名和正文，使用 `scripts.retrieval_diagnostics.context_key` 计算键，以快照中真实的非负块序号为值。核验后仅保留这份映射，勿提交或公开。缺项保持不可测。上下文按项目的去重、相邻重叠裁剪、块数和字符预算重建，比较实际入选 ID 序列与上下文文本，不推断完整提示词或生成结果相同。
+
+### 固定向量实验边界
+
+`scripts.embedding_replay.experiment` 仅供单独授权的诊断使用，无自动外发入口。传入四个互异题目的 ID 与原文映射、单次嵌入函数、只读 Milvus 后端、设置、逻辑集合及维度。调用方须事先核验题集哈希、授权范围、端点、集合快照和参数，并在请求前登记预算。每题三次，禁用重试与重定向，失败即停。每个向量在内存中经原检索服务回放五次，记录候选摘要、次序、分数、边界分差、余弦距离和最大坐标差。比较前后快照。固定向量回放不得计入真实延迟或替代正式运行。合成测试可离线运行 `python -m pytest tests/test_embedding_replay.py -q`。
+
 ### 环境与费用
 
 从项目根目录使用 Python 3.11 与 PowerShell 7。`OPENAI_BASE_URL` 填 SDK 基址，通常以 `/v1` 结尾。`DATA_DIR`、`EVAL_DATA_DIR`、`EVAL_REPORT_DIR` 的相对路径锚定项目根，默认依次为 `data`、其下 `evals` 和 `reports`。宿主与容器须挂载同一份数据。镜像仅包含运行文件、迁移、测试和验收脚本。配置通过 `env_file` 注入。
@@ -688,3 +723,78 @@ python scripts/release_attestation.py sign --baseline $baseline --candidate $can
 ```
 
 仅把输出的 `evidence` 和 `signature` 交给 `Release acceptance` 手动工作流。仓库管理员需限制 `release` 环境和分支、保护工作流文件，设置环境变量 `RAG_RELEASE_PUBLIC_KEY` 为 PEM 公钥，将离线测试和当前 SHA 的 `acceptance` 成功设为合并及发布所需检查。缺少有效签名、受保护引用、离线通过记录或匹配 SHA 均阻断。签名证明受信持钥者对摘要背书，不能独立证明私有输入的真实性。工作流不自动发布。
+
+## 本地 Qwen3 Embedding 选型与双轨评测
+
+默认 EMBEDDING_PROVIDER=cloud，原云端 Embedding 与聊天配置继续生效。切换应用时仅在独立进程中同时设置 EMBEDDING_PROVIDER=local、VECTOR_BACKEND=milvus、MILVUS_COLLECTION=chatrobot_documents_qwen3_local_1024 和 LOCAL_EMBEDDING_BASE_URL。不要覆盖原 .env。EmbeddingService 显式选路，聊天依然走原独立配置。仅做离线实验时使用下方专用命令，它们会在进程内选择无密钥的本地客户端，构建脚本仍需从原配置读取云端集合名。
+
+宿主机单进程持有模型，API 与 Worker 可共享同一实例。相较于进程内 Sentence Transformers，避免在各进程复制模型，也无需将 CUDA 依赖放进应用镜像。服务绑定 127.0.0.1，宿主客户端默认 http://127.0.0.1:8876，受信 Docker Desktop 网络可先检查 http://host.docker.internal:8876/health 再配置对应地址。无鉴权，仅限可信本机和受控容器，禁止公网映射。容器不通时用宿主实验命令，勿扩大监听。客户端禁代理、跳转和云端回退。健康检查返回模型、版本、设备、加载时间和计数。LOCAL_UNAVAILABLE、MODEL_LOAD_FAILED、CUDA_UNAVAILABLE、LOCAL_OOM、LOCAL_TIMEOUT 和 LOCAL_IDENTITY 分别表示连接、加载、CUDA、内存、超时和模型身份问题。
+
+### 单独安装与下载
+
+以下 PowerShell 7 命令从仓库根运行，使用 Python 3.11，主应用需已具备 requirements.txt 依赖和可访问的本机 Milvus。确认 python 来源。新环境安装示例如下，若目录已存在请复核后复用。GPU 包只在专用环境中安装，普通 pytest 和 Actions 不执行下载或 GPU 实验。
+
+```powershell
+Get-Command python
+if (Test-Path tmp/qwen-env) { throw '请先检查已有环境' }
+python -m venv tmp/qwen-env
+$qpy = (Resolve-Path tmp/qwen-env/Scripts/python.exe).Path
+& $qpy -m pip --isolated install --index-url https://download.pytorch.org/whl/cu118 torch==2.3.0+cu118 torchvision==0.18.0+cu118
+& $qpy -m pip --isolated install --index-url https://pypi.org/simple -r requirements-local-embedding.txt
+```
+
+仅下载 [Qwen 官方固定 revision](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/tree/97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3) 的四个文件。启动会校验全部 SHA-256，已有文件校验失败时先排查来源，禁止绕过校验。
+
+```powershell
+$rev='97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3'
+$cache=Join-Path 'tmp/qwen' $rev
+New-Item -ItemType Directory -Force $cache | Out-Null
+foreach ($name in 'config.json','tokenizer_config.json','tokenizer.json','model.safetensors') {
+    $path=Join-Path $cache $name
+    if (Test-Path -LiteralPath $path) { continue }
+    if (Test-Path -LiteralPath "$path.part") { throw "请检查未完成文件 $name" }
+    curl.exe --fail --show-error -L --proto '=https' --output "$path.part" "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B/resolve/$rev/$name"
+    if ($LASTEXITCODE) { throw "下载失败 $name" }
+    Move-Item -LiteralPath "$path.part" -Destination $path
+}
+```
+
+### 离线运行
+
+窗口一启动单实例。服务忽略 .env，按进程环境变量和 .env.example 所示默认值加载。使用 CUDA FP16、eager attention、eval 和 inference_mode，禁用 KV 缓存。左填充，8192 tokens 右截断，取最后非填充 token，转 float32 并 L2 归一化，输出 1024 维。文档输入原文。查询按官方格式添加下述两行前缀，紧接问题。
+
+```text
+Instruct: Given a web search query, retrieve relevant passages that answer the query
+Query:
+```
+
+```powershell
+$env:HF_HUB_OFFLINE='1'
+$env:HF_HUB_DISABLE_TELEMETRY='1'
+& ./tmp/qwen-env/Scripts/python.exe -m scripts.local_embedding_server
+```
+
+窗口二保持原 cloud 配置，传入逻辑集合 ID。仅适用于三份文档分别 75、86、147 块的当前评测语料。查询和文档 batch 均固定 1。创建脚本先读 4096 维源集合，内存编码后一次插入独立集合，强一致回读，比较逐块内容、元数据和向量摘要。已有目标只核验，发现中断留下的部分集合或身份冲突立即停止并保留现场。不要并发运行建库或导入任务。核对已有可信清单中的 local.digest，内容或向量变化需重新调查。不要提交 tmp、模型、数据、报告或凭据。
+
+```powershell
+$env:LANGCHAIN_TRACING_V2='false'
+$env:LANGSMITH_TRACING='false'
+$logical=Read-Host '逻辑集合 ID'
+$dir=Join-Path tmp ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory $dir | Out-Null
+$manifest=Join-Path $dir 'collection.json'
+Invoke-RestMethod http://127.0.0.1:8876/health
+python -m scripts.local_collection --collection-id $logical --output $manifest
+if ($LASTEXITCODE) { throw '核验失败' }
+python -m scripts.local_track cold --manifest $manifest --directory $dir
+python -m scripts.local_track repeat --manifest $manifest --directory $dir
+# 仅在窗口一 Ctrl+C 停止本轮服务并重新启动，确认新 PID 和 calls=0 后继续
+Invoke-RestMethod http://127.0.0.1:8876/health
+python -m scripts.local_track cold --manifest $manifest --directory $dir
+python -m scripts.local_track main --manifest $manifest --directory $dir
+python -m scripts.local_collection --collection-id $logical --output (Join-Path $dir 'verification.json')
+```
+
+每步检查退出状态，保留所有失败报告。轨道 A 使用原检索器、上下文构建器与评测器。cold 对比两次进程的逐题 vector_sha256，repeat 逐题 10 次实时编码，每个向量在内存回放 5 次，逐阶段对照 members、order、scores 与 context 摘要。main 三轮均实时推理，末尾输出差异，空字典表示记录阶段完全一致。按排序键的 JSON 对去掉 sha256 后的报告调用 app.rag.run_identity.report_digest 复核。固定回放不计时，检索计时不含单列的上下文构造。retrieval_only 不生成答案，禁止用于签名验收、冻结和正式提速结论。
+
+轨道 B 继续遵循 proces.md 和原发布流程，使用 end_to_end、generate 和 Judge off。仅在获授权后独立运行。若选本地模型，所有发布进程须使用一致的端点身份及 EMBEDDING_INDEX_SHA256（经核验的 local.digest），Worker 在推理前后核验快照。端点、向量空间、推理配置或索引摘要变化均需重新评估可比性。缺少新增身份的历史报告只用于 analyze。模型选型参考值不进入门禁。
